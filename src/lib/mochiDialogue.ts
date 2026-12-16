@@ -8,7 +8,11 @@ export type MochiMood =
   | 'laughing'
   | 'shocked'
   | 'celebration'
-  | 'peeking';
+  | 'peeking'
+  | 'curious'
+  | 'sad'
+  | 'proud'
+  | 'sleepy';
 
 export type MochiEventType =
   | 'home_greet'
@@ -289,12 +293,12 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
   word_rejected: [
     {
       id: 'wrej-1',
-      mood: 'laughing',
+      mood: 'sad',
       text: () => ({
-        en: 'Nice try, pal! Even I know that one doesn’t count.',
-        es: '¡Buen intento! Pero hasta yo sé que esa no vale.',
-        fr: 'Bien essayé ! Mais même moi je sais que ça ne compte pas.',
-        de: 'Netter Versuch! Aber selbst ich weiß, dass das nicht zählt.',
+        en: 'Aww, nice try! That word doesn’t count for this one.',
+        es: '¡Ay, buen intento! Esa palabra no cuenta aquí.',
+        fr: 'Oh, bien essayé ! Ce mot ne compte pas ici.',
+        de: 'Aww, netter Versuch! Das Wort zählt hier leider nicht.',
       }),
     },
   ],
@@ -311,32 +315,52 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
     },
     {
       id: 'cl-2',
-      mood: 'peeking',
+      mood: 'curious',
       text: () => ({
-        en: 'Boop! No, poking me does NOT unlock secret Mythic answers.',
-        es: '¡Bup! Tocarme NO desbloquea respuestas míticas secretas.',
-        fr: 'Bip ! Me toucher ne débloque PAS de réponses secrètes.',
-        de: 'Boop! Mich anzustupsen schaltet KEINE geheimen Antworten frei.',
+        en: 'Boop! Does poking me give bonus points? Hmm... nope, just giggles!',
+        es: '¡Bup! ¿Tocarme da puntos extra? Mmm... ¡no, solo risitas!',
+        fr: 'Bip ! Me toucher donne des points bonus ? Hmm... non, juste des rires !',
+        de: 'Boop! Gibt Stupsen Extrapunkte? Hmm... nö, nur Kichern!',
       }),
     },
     {
       id: 'cl-3',
       mood: 'excited',
       text: () => ({
-        en: 'Pro tip: if everyone else thinks of it in 1 second, DO NOT TYPE IT.',
-        es: 'Consejo: si todos lo piensan en 1 segundo, NO LO ESCRIBAS.',
-        fr: 'Astuce : si tout le monde y pense en 1 seconde, NE L’ÉCRIS PAS.',
-        de: 'Profi-Tipp: Wenn es jedem sofort einfällt, TIPP ES NICHT.',
+        en: 'Pro tip: if everyone else thinks of it in 1 second, DO NOT TYPE IT!',
+        es: 'Consejo: si todos lo piensan en 1 segundo, ¡NO LO ESCRIBAS!',
+        fr: 'Astuce : si tout le monde y pense en 1 seconde, NE L’ÉCRIS PAS !',
+        de: 'Profi-Tipp: Wenn es jedem sofort einfällt, TIPP ES NICHT!',
       }),
     },
     {
       id: 'cl-4',
       mood: 'shocked',
       text: () => ({
-        en: 'Whoa! Personal space, please! I am 98% pure mischievous fluff.',
-        es: '¡Ey, espacio personal! Soy 98% pelusa traviesa.',
-        fr: 'Oulah, espace personnel ! Je suis à 98% fait de malice.',
-        de: 'Whoa, Sicherheitsabstand! Ich bestehe zu 98 % aus Schabernack.',
+        en: 'Whoa! Surprise boop! I’m 98% pure lavender squish!',
+        es: '¡Whoa, susto sorpresa! ¡Soy 98% pura ternura lavanda!',
+        fr: 'Oulah, surprise ! Je suis fait à 98% de douceur lavande !',
+        de: 'Whoa, Überraschung! Ich bestehe zu 98 % aus Lavendel-Flausch!',
+      }),
+    },
+    {
+      id: 'cl-5',
+      mood: 'proud',
+      text: () => ({
+        en: 'Hehe, I believe in you! Go snatch that Crown Bonus!',
+        es: 'Jeje, ¡confío en ti! ¡Ve por ese Bono Corona!',
+        fr: 'Héhé, je crois en toi ! Va chercher ce Bonus Couronne !',
+        de: 'Hehe, ich glaub an dich! Hol dir den Kronen-Bonus!',
+      }),
+    },
+    {
+      id: 'cl-6',
+      mood: 'sleepy',
+      text: () => ({
+        en: '*yawn* Wait, is it my turn to think of rare fruits already?',
+        es: '*bostezo* ¿Ya me toca pensar en frutas raras?',
+        fr: '*bâillement* C’est déjà à moi de trouver des mots rares ?',
+        de: '*gähn* Bin ich etwa schon dran mit seltenen Wörtern?',
       }),
     },
   ],
