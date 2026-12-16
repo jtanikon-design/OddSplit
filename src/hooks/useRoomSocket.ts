@@ -80,24 +80,84 @@ async function postJson<T>(
   path: string,
   payload: Record<string, unknown>,
   keepalive = false
-): Promise<{ ok: boolean; status: number; data: (T & { error?: string; code?: string }) | null }> {
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: (T & { error?: string; code?: string }) | null;
+  sentAt: number;
+  receivedAt: number;
+}> {
+  const sentAt = Date.now();
   const res = await fetch(apiUrl(path), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
     keepalive,
   });
+  const receivedAt = Date.now();
   const data = await parseJsonResponse<T & { error?: string; code?: string }>(res);
-  return { ok: res.ok, status: res.status, data };
+  return { ok: res.ok, status: res.status, data, sentAt, receivedAt };
+}
+
+function snapshotsHaveSameState(
+  prev: RoomStateSnapshot,
+  incoming: RoomStateSnapshot
+): boolean {
+  if (
+    prev.phase !== incoming.phase ||
+    prev.currentRound !== incoming.currentRound ||
+    prev.roundId !== incoming.roundId ||
+    prev.roundEndsAt !== incoming.roundEndsAt
+  ) {
+    return false;
+  }
+  if (prev.players.length !== incoming.players.length) return false;
+  for (let i = 0; i < prev.players.length; i++) {
+    const a = prev.players[i];
+    const b = incoming.players[i];
+    if (
+      a.id !== b.id ||
+      a.isHost !== b.isHost ||
+      a.connected !== b.connected ||
+      a.score !== b.score ||
+      a.submittedCount !== b.submittedCount
+    ) {
+      return false;
+    }
+  }
+  const prevSubs = prev.mySubmissions;
+  const nextSubs = incoming.mySubmissions;
+  if (nextSubs.length > 0) {
+    if (prevSubs.length !== nextSubs.length) return false;
+    for (let i = 0; i < nextSubs.length; i++) {
+      if (prevSubs[i]?.canonical !== nextSubs[i]?.canonical) return false;
+    }
+  }
+  return true;
 }
 
 function shouldIgnoreSnapshotTransition(
   prev: RoomStateSnapshot | null,
-  incoming: RoomStateSnapshot
+  incoming: RoomStateSnapshot,
+  source: 'http' | 'ably'
 ): boolean {
   if (!prev || prev.code !== incoming.code) return false;
-  // Play again always resets cleanly to LOBBY round 0
-  if (incoming.phase === 'LOBBY' && incoming.currentRound === 0) return false;
+
+  const prevVer = typeof prev.stateVersion === 'number' ? prev.stateVersion : 0;
+  const nextVer = typeof incoming.stateVersion === 'number' ? incoming.stateVersion : 0;
+
+  if (prevVer > 0 && nextVer > 0) {
+    if (nextVer < prevVer) return true;
+    if (nextVer === prevVer) {
+      if (source === 'ably') return true;
+      return snapshotsHaveSameState(prev, incoming);
+    }
+    return false;
+  }
+
+  if (incoming.phase === 'LOBBY' && incoming.currentRound === 0) {
+    return prev.phase !== 'LOBBY';
+  }
   if (incoming.currentRound < prev.currentRound) return true;
   if (incoming.currentRound === prev.currentRound) {
     if (prev.phase === 'REVEAL' && incoming.phase === 'PLAYING') return true;
@@ -117,9 +177,23 @@ export function useRoomSocket(): UseRoomSocketResult {
   const myPlayerIdRef = useRef<string>('');
   const mySubmissionsRef = useRef<{ canonical: string; displayWord: string }[]>([]);
   const currentRoundRef = useRef<number>(0);
+  const currentRoundIdRef = useRef<string | null>(null);
   const roomRef = useRef<RoomStateSnapshot | null>(null);
   const hostTransferCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAuthErrorRef = useRef<string | null>(null);
+  const resyncInFlightRef = useRef<Promise<void> | null>(null);
+  const startInFlightRef = useRef<boolean>(false);
+  const nextRoundInFlightRef = useRef<boolean>(false);
+  const playAgainInFlightRef = useRef<boolean>(false);
+  const clockSyncRef = useRef<{
+    hasHttpSample: boolean;
+    bestRttMs: number;
+    offsetMs: number;
+  }>({
+    hasHttpSample: false,
+    bestRttMs: Number.POSITIVE_INFINITY,
+    offsetMs: 0,
+  });
   const initialTokenRequestRef = useRef<{
     code: string;
     playerId: string;
@@ -134,22 +208,53 @@ export function useRoomSocket(): UseRoomSocketResult {
   const [lastFeedback, setLastFeedback] = useState<SubmitFeedback | null>(null);
 
   const applySnapshot = useCallback(
-    (incoming: RoomStateSnapshot, source: 'http' | 'ably') => {
-      if (shouldIgnoreSnapshotTransition(roomRef.current, incoming)) {
-        return;
+    (
+      incoming: RoomStateSnapshot,
+      source: 'http' | 'ably',
+      httpTiming?: { sentAt: number; receivedAt: number }
+    ) => {
+      if (httpTiming) {
+        const rtt = Math.max(0, httpTiming.receivedAt - httpTiming.sentAt);
+        const midpointClientTime = httpTiming.sentAt + rtt / 2;
+        const sampleOffset = Math.round(incoming.serverNow - midpointClientTime);
+        const sync = clockSyncRef.current;
+
+        if (
+          !sync.hasHttpSample ||
+          rtt <= sync.bestRttMs ||
+          Math.abs(sampleOffset - sync.offsetMs) > 2500
+        ) {
+          sync.bestRttMs = Math.min(sync.bestRttMs, rtt);
+          sync.offsetMs = sampleOffset;
+          sync.hasHttpSample = true;
+          setClockOffsetMs(sync.offsetMs);
+        } else if (rtt <= Math.max(sync.bestRttMs * 1.4, 250)) {
+          sync.offsetMs = Math.round(sync.offsetMs * 0.6 + sampleOffset * 0.4);
+          sync.hasHttpSample = true;
+          setClockOffsetMs(sync.offsetMs);
+        }
+      } else if (!clockSyncRef.current.hasHttpSample) {
+        const roughOffset = Math.round(incoming.serverNow - Date.now());
+        clockSyncRef.current.offsetMs = roughOffset;
+        setClockOffsetMs(roughOffset);
       }
 
-      const offset = incoming.serverNow - Date.now();
-      setClockOffsetMs(offset);
+      if (shouldIgnoreSnapshotTransition(roomRef.current, incoming, source)) {
+        return;
+      }
 
       if (incoming.myPlayerId) {
         myPlayerIdRef.current = incoming.myPlayerId;
       }
 
+      const roundChanged =
+        incoming.currentRound !== currentRoundRef.current ||
+        incoming.roundId !== currentRoundIdRef.current;
+
       if (source === 'http') {
         mySubmissionsRef.current = incoming.mySubmissions ?? [];
       } else {
-        if (incoming.phase === 'LOBBY' || incoming.currentRound !== currentRoundRef.current) {
+        if (incoming.phase === 'LOBBY' || roundChanged) {
           mySubmissionsRef.current = incoming.mySubmissions?.length
             ? incoming.mySubmissions
             : [];
@@ -157,6 +262,7 @@ export function useRoomSocket(): UseRoomSocketResult {
       }
 
       currentRoundRef.current = incoming.currentRound;
+      currentRoundIdRef.current = incoming.roundId ?? null;
 
       const merged: RoomStateSnapshot = {
         ...incoming,
@@ -204,20 +310,28 @@ export function useRoomSocket(): UseRoomSocketResult {
 
   const resyncRoomState = useCallback(
     async (code: string) => {
-      try {
-        const { ok, data } = await postJson<{ snapshot?: RoomStateSnapshot }>(
-          '/api/rooms/state',
-          {
+      if (resyncInFlightRef.current) {
+        return resyncInFlightRef.current;
+      }
+      const promise = (async () => {
+        try {
+          const { ok, data, sentAt, receivedAt } = await postJson<{
+            snapshot?: RoomStateSnapshot;
+          }>('/api/rooms/state', {
             code,
             playerToken: tokenRef.current,
+          });
+          if (ok && data?.snapshot) {
+            applySnapshot(data.snapshot, 'http', { sentAt, receivedAt });
           }
-        );
-        if (ok && data?.snapshot) {
-          applySnapshot(data.snapshot, 'http');
+        } catch {
+          // ignore transient resync errors
+        } finally {
+          resyncInFlightRef.current = null;
         }
-      } catch {
-        // ignore transient resync errors
-      }
+      })();
+      resyncInFlightRef.current = promise;
+      return promise;
     },
     [applySnapshot]
   );
@@ -227,7 +341,8 @@ export function useRoomSocket(): UseRoomSocketResult {
       code: string,
       playerId: string,
       nickname: string,
-      preSignedTokenRequest?: TokenRequest
+      preSignedTokenRequest?: TokenRequest,
+      needsInitialCatchup = false
     ) => {
       const normalized = code.trim().toUpperCase();
       if (connectedRoomRef.current === normalized && ablyRef.current) {
@@ -295,13 +410,30 @@ export function useRoomSocket(): UseRoomSocketResult {
       const channel = realtime.channels.get(`room:${normalized}`);
       channelRef.current = channel;
 
+      let attachedOnce = false;
+      let pendingInitialCatchup = needsInitialCatchup;
+
+      channel.on('attached', (stateChange) => {
+        if (ablyRef.current !== realtime) return;
+        if (pendingInitialCatchup) {
+          pendingInitialCatchup = false;
+          attachedOnce = true;
+          void resyncRoomState(normalized);
+          return;
+        }
+        if (attachedOnce && !stateChange.resumed) {
+          void resyncRoomState(normalized);
+        }
+        attachedOnce = true;
+      });
+
       realtime.connection.on('connected', () => {
         if (ablyRef.current !== realtime) return;
         lastAuthErrorRef.current = null;
         setConnected(true);
         void channel.presence.enter({ nickname }).catch(() => {});
 
-        if (hasConnectedOnceRef.current) {
+        if (hasConnectedOnceRef.current && channel.state === 'attached') {
           void resyncRoomState(normalized);
         }
         hasConnectedOnceRef.current = true;
@@ -326,6 +458,7 @@ export function useRoomSocket(): UseRoomSocketResult {
 
       void channel.subscribe('room:state', (msg) => {
         if (ablyRef.current !== realtime || !msg.data) return;
+        pendingInitialCatchup = false;
         applySnapshot(msg.data as RoomStateSnapshot, 'ably');
       });
 
@@ -414,7 +547,7 @@ export function useRoomSocket(): UseRoomSocketResult {
       setJoining(true);
       void (async () => {
         try {
-          const { ok, data } = await postJson<{
+          const { ok, data, sentAt, receivedAt } = await postJson<{
             code?: string;
             playerToken?: string;
             myPlayerId?: string;
@@ -448,12 +581,13 @@ export function useRoomSocket(): UseRoomSocketResult {
 
           const resolvedPlayerId =
             data.myPlayerId || data.snapshot.myPlayerId || clientIdRef.current;
-          applySnapshot(data.snapshot, 'http');
+          applySnapshot(data.snapshot, 'http', { sentAt, receivedAt });
           connectAblyForRoom(
             data.code,
             resolvedPlayerId,
             nickname,
-            data.ablyTokenRequest
+            data.ablyTokenRequest,
+            false
           );
         } catch {
           setErrorMsg('Network error creating room. Check your connection.');
@@ -472,7 +606,7 @@ export function useRoomSocket(): UseRoomSocketResult {
       const cleanCode = code.trim().toUpperCase();
       void (async () => {
         try {
-          const { ok, data } = await postJson<{
+          const { ok, data, sentAt, receivedAt } = await postJson<{
             code?: string;
             playerToken?: string;
             myPlayerId?: string;
@@ -513,12 +647,13 @@ export function useRoomSocket(): UseRoomSocketResult {
 
           const resolvedPlayerId =
             data.myPlayerId || data.snapshot.myPlayerId || clientIdRef.current;
-          applySnapshot(data.snapshot, 'http');
+          applySnapshot(data.snapshot, 'http', { sentAt, receivedAt });
           connectAblyForRoom(
             data.code,
             resolvedPlayerId,
             nickname,
-            data.ablyTokenRequest
+            data.ablyTokenRequest,
+            true
           );
         } catch {
           setErrorMsg('Network error joining room. Check your connection.');
@@ -561,11 +696,13 @@ export function useRoomSocket(): UseRoomSocketResult {
           playerToken: tokenRef.current,
           syncPresence: true,
         }
-      ).then(({ ok, data }) => {
-        if (ok && data?.updated && data.snapshot) {
-          applySnapshot(data.snapshot, 'http');
-        }
-      }).catch(() => {});
+      )
+        .then(({ ok, data, sentAt, receivedAt }) => {
+          if (ok && data?.snapshot) {
+            applySnapshot(data.snapshot, 'http', { sentAt, receivedAt });
+          }
+        })
+        .catch(() => {});
     }, 18000);
 
     return () => clearInterval(interval);
@@ -591,7 +728,7 @@ export function useRoomSocket(): UseRoomSocketResult {
     const triggerFinalize = async () => {
       if (cancelled) return;
       try {
-        const { ok, status, data } = await postJson<{
+        const { ok, status, data, sentAt, receivedAt } = await postJson<{
           finalized?: boolean;
           alreadyFinalized?: boolean;
           pending?: boolean;
@@ -615,7 +752,7 @@ export function useRoomSocket(): UseRoomSocketResult {
           return;
         }
         if (ok && data?.snapshot && data.snapshot.phase !== 'PLAYING') {
-          applySnapshot(data.snapshot, 'http');
+          applySnapshot(data.snapshot, 'http', { sentAt, receivedAt });
         }
       } catch {
         if (!cancelled) {
@@ -654,9 +791,9 @@ export function useRoomSocket(): UseRoomSocketResult {
         playerToken: tokenRef.current,
         settings,
       })
-        .then(({ ok, data }) => {
+        .then(({ ok, data, sentAt, receivedAt }) => {
           if (ok && data?.snapshot) {
-            applySnapshot(data.snapshot, 'http');
+            applySnapshot(data.snapshot, 'http', { sentAt, receivedAt });
           } else if (data?.error) {
             setErrorMsg(data.error);
           }
@@ -675,9 +812,9 @@ export function useRoomSocket(): UseRoomSocketResult {
         playerToken: tokenRef.current,
         targetPlayerId,
       })
-        .then(({ ok, data }) => {
+        .then(({ ok, data, sentAt, receivedAt }) => {
           if (ok && data?.snapshot) {
-            applySnapshot(data.snapshot, 'http');
+            applySnapshot(data.snapshot, 'http', { sentAt, receivedAt });
           } else if (data?.error) {
             setErrorMsg(data.error);
           }
@@ -689,19 +826,23 @@ export function useRoomSocket(): UseRoomSocketResult {
 
   const startGame = useCallback(() => {
     const code = roomRef.current?.code;
-    if (!code) return;
+    if (!code || startInFlightRef.current) return;
+    startInFlightRef.current = true;
     void postJson<{ snapshot?: RoomStateSnapshot }>('/api/rooms/start', {
       code,
       playerToken: tokenRef.current,
     })
-      .then(({ ok, data }) => {
+      .then(({ ok, data, sentAt, receivedAt }) => {
         if (ok && data?.snapshot) {
-          applySnapshot(data.snapshot, 'http');
+          applySnapshot(data.snapshot, 'http', { sentAt, receivedAt });
         } else if (data?.error) {
           setErrorMsg(data.error);
         }
       })
-      .catch(() => setErrorMsg('Failed to start game.'));
+      .catch(() => setErrorMsg('Failed to start game.'))
+      .finally(() => {
+        startInFlightRef.current = false;
+      });
   }, [applySnapshot]);
 
   const submitWord = useCallback((word: string) => {
@@ -759,36 +900,44 @@ export function useRoomSocket(): UseRoomSocketResult {
 
   const nextRound = useCallback(() => {
     const code = roomRef.current?.code;
-    if (!code) return;
+    if (!code || nextRoundInFlightRef.current) return;
+    nextRoundInFlightRef.current = true;
     void postJson<{ snapshot?: RoomStateSnapshot }>('/api/rooms/next-round', {
       code,
       playerToken: tokenRef.current,
     })
-      .then(({ ok, data }) => {
+      .then(({ ok, data, sentAt, receivedAt }) => {
         if (ok && data?.snapshot) {
-          applySnapshot(data.snapshot, 'http');
+          applySnapshot(data.snapshot, 'http', { sentAt, receivedAt });
         } else if (data?.error) {
           setErrorMsg(data.error);
         }
       })
-      .catch(() => setErrorMsg('Failed to advance round.'));
+      .catch(() => setErrorMsg('Failed to advance round.'))
+      .finally(() => {
+        nextRoundInFlightRef.current = false;
+      });
   }, [applySnapshot]);
 
   const playAgain = useCallback(() => {
     const code = roomRef.current?.code;
-    if (!code) return;
+    if (!code || playAgainInFlightRef.current) return;
+    playAgainInFlightRef.current = true;
     void postJson<{ snapshot?: RoomStateSnapshot }>('/api/rooms/play-again', {
       code,
       playerToken: tokenRef.current,
     })
-      .then(({ ok, data }) => {
+      .then(({ ok, data, sentAt, receivedAt }) => {
         if (ok && data?.snapshot) {
-          applySnapshot(data.snapshot, 'http');
+          applySnapshot(data.snapshot, 'http', { sentAt, receivedAt });
         } else if (data?.error) {
           setErrorMsg(data.error);
         }
       })
-      .catch(() => setErrorMsg('Failed to reset lobby.'));
+      .catch(() => setErrorMsg('Failed to reset lobby.'))
+      .finally(() => {
+        playAgainInFlightRef.current = false;
+      });
   }, [applySnapshot]);
 
   const leaveRoom = useCallback(() => {
@@ -800,6 +949,8 @@ export function useRoomSocket(): UseRoomSocketResult {
     }
     myPlayerIdRef.current = '';
     mySubmissionsRef.current = [];
+    currentRoundRef.current = 0;
+    currentRoundIdRef.current = null;
     roomRef.current = null;
     disconnectAbly();
     setRoom(null);

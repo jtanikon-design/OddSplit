@@ -100,12 +100,16 @@ export interface PublicPromptInfo {
 export interface RoomStateSnapshot {
   code: string;
   phase: RoomPhase;
+  stateVersion: number;
   settings: RoomSettings;
   players: PlayerPublic[];
   currentRound: number;
   totalRounds: number;
-  currentPrompt: PublicPromptInfo | null;
+  roundId: string | null;
+  roundStartedAt: number | null;
   roundEndsAt: number | null;
+  roundDurationSec: number;
+  currentPrompt: PublicPromptInfo | null;
   serverNow: number;
   myPlayerId: string;
   mySubmissions: { canonical: string; displayWord: string }[];

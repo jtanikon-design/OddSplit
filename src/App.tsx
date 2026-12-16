@@ -1,7 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { Language } from '../shared/types.ts';
+import { GameOverView } from './components/GameOverView.tsx';
+import { GamePlayView } from './components/GamePlayView.tsx';
 import { HomeView } from './components/HomeView.tsx';
 import { LobbyView } from './components/LobbyView.tsx';
+import { RevealView } from './components/RevealView.tsx';
 import { TopBar } from './components/TopBar.tsx';
 import type { MochiCompanionProps } from './components/mochi/MochiMascot.tsx';
 
@@ -14,15 +17,6 @@ const DailyChallengeView = lazy(() =>
   import('./components/DailyChallengeView.tsx').then((m) => ({
     default: m.DailyChallengeView,
   }))
-);
-const GameOverView = lazy(() =>
-  import('./components/GameOverView.tsx').then((m) => ({ default: m.GameOverView }))
-);
-const GamePlayView = lazy(() =>
-  import('./components/GamePlayView.tsx').then((m) => ({ default: m.GamePlayView }))
-);
-const RevealView = lazy(() =>
-  import('./components/RevealView.tsx').then((m) => ({ default: m.RevealView }))
 );
 import { useRoomSocket } from './hooks/useRoomSocket.ts';
 import {
@@ -375,7 +369,9 @@ export default function App() {
     room?.code,
     room?.phase,
     room?.currentRound,
+    room?.roundId,
     room?.roundEndsAt,
+    room?.roundDurationSec,
     room?.settings.roundDurationSec,
     clockOffsetMs,
     mochiHidden,
@@ -624,46 +620,36 @@ export default function App() {
               onKickPlayer={kickPlayer}
               onStartGame={startGame}
             />
+          ) : room.phase === 'PLAYING' ? (
+            <GamePlayView
+              room={room}
+              language={language}
+              clockOffsetMs={clockOffsetMs}
+              lastFeedback={lastFeedback}
+              muted={muted}
+              mochi={mochiProps}
+              onToggleMute={handleToggleMute}
+              onSubmitWord={submitWord}
+              onTimerLowTrigger={handleTimerLow}
+              onRoundEndTrigger={handleRoundEnd}
+              onAnswerFeedback={handleAnswerFeedback}
+            />
+          ) : room.phase === 'REVEAL' ? (
+            <RevealView
+              room={room}
+              language={language}
+              mochi={mochiProps}
+              onNextRound={nextRound}
+            />
           ) : (
-            <Suspense
-              fallback={
-                <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 text-center text-sm font-bold text-[#5B388B]">
-                  Loading round...
-                </div>
-              }
-            >
-              {room.phase === 'PLAYING' ? (
-                <GamePlayView
-                  room={room}
-                  language={language}
-                  clockOffsetMs={clockOffsetMs}
-                  lastFeedback={lastFeedback}
-                  muted={muted}
-                  mochi={mochiProps}
-                  onToggleMute={handleToggleMute}
-                  onSubmitWord={submitWord}
-                  onTimerLowTrigger={handleTimerLow}
-                  onRoundEndTrigger={handleRoundEnd}
-                  onAnswerFeedback={handleAnswerFeedback}
-                />
-              ) : room.phase === 'REVEAL' ? (
-                <RevealView
-                  room={room}
-                  language={language}
-                  mochi={mochiProps}
-                  onNextRound={nextRound}
-                />
-              ) : (
-                <GameOverView
-                  room={room}
-                  language={language}
-                  mochi={mochiProps}
-                  onPlayAgain={handlePlayAgainRematch}
-                  onReturnToLobby={handleReturnToLobby}
-                  onLeaveRoom={handleLeave}
-                />
-              )}
-            </Suspense>
+            <GameOverView
+              room={room}
+              language={language}
+              mochi={mochiProps}
+              onPlayAgain={handlePlayAgainRematch}
+              onReturnToLobby={handleReturnToLobby}
+              onLeaveRoom={handleLeave}
+            />
           )
         ) : showDaily ? (
           <Suspense

@@ -33,6 +33,15 @@ interface GamePlayViewProps {
 
 type IntroStep = '3' | '2' | '1' | 'GO!' | 'ROUND' | null;
 
+function computeRemainingMs(
+  roundEndsAt: number | null,
+  durationSec: number,
+  clockOffsetMs: number
+): number {
+  if (!roundEndsAt) return durationSec * 1000;
+  return Math.max(0, roundEndsAt - (Date.now() + clockOffsetMs));
+}
+
 export const GamePlayView: React.FC<GamePlayViewProps> = ({
   room,
   language,
@@ -48,8 +57,11 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
 }) => {
   const t = UI_TEXT[language];
   const promptLang = room.settings.language || language;
+  const durationSec = room.roundDurationSec || room.settings.roundDurationSec;
   const [inputValue, setInputValue] = useState('');
-  const [remainingMs, setRemainingMs] = useState<number>(room.settings.roundDurationSec * 1000);
+  const [remainingMs, setRemainingMs] = useState<number>(() =>
+    computeRemainingMs(room.roundEndsAt, durationSec, clockOffsetMs)
+  );
   const [shakeKey, setShakeKey] = useState(0);
   const [introStep, setIntroStep] = useState<IntroStep>(null);
 
@@ -83,67 +95,123 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
     roundEndedTriggeredRef.current = false;
     clearIntroTimers();
 
-    const totalMs = room.settings.roundDurationSec * 1000;
+    const totalMs = durationSec * 1000;
     const serverNow = Date.now() + clockOffsetMs;
-    const initialLeftMs = room.roundEndsAt ? Math.max(0, room.roundEndsAt - serverNow) : totalMs;
-    const elapsedMs = totalMs - initialLeftMs;
+    const initialLeftMs = computeRemainingMs(room.roundEndsAt, durationSec, clockOffsetMs);
+    setRemainingMs(initialLeftMs);
 
-    // Late-joiners / reconnects mid-round skip intro and jump straight into answering
-    const shouldAnimateIntro = !prefersReducedMotion() && elapsedMs < 2400 && initialLeftMs > 4000;
+    const startedAt =
+      room.roundStartedAt ?? (room.roundEndsAt ? room.roundEndsAt - totalMs : serverNow);
+    const elapsedMs = Math.max(0, serverNow - startedAt);
+    const introTotalMs = room.currentRound <= 1 ? 1520 : 1180;
+
+    // Late-joiners / reconnects past the brief intro window jump straight into answering
+    const shouldAnimateIntro =
+      !prefersReducedMotion() && elapsedMs < introTotalMs && initialLeftMs > 4000;
 
     if (!shouldAnimateIntro) {
       setIntroStep(null);
       soundFX.playRoundStart();
       const cueTimer = setTimeout(() => soundFX.playCountdownBegin(), 200);
-      const focusTimer = setTimeout(() => inputRef.current?.focus(), 60);
+      const focusTimer = setTimeout(() => inputRef.current?.focus(), 40);
       introTimersRef.current.push(cueTimer, focusTimer);
       return () => clearIntroTimers();
     }
 
     if (room.currentRound <= 1) {
-      // Game Starting Countdown: 3 -> 2 -> 1 -> GO!
-      setIntroStep('3');
-      soundFX.playTick(false);
-      introTimersRef.current.push(
-        setTimeout(() => {
-          setIntroStep('2');
-          soundFX.playTick(false);
-        }, 380),
-        setTimeout(() => {
-          setIntroStep('1');
-          soundFX.playTick(false);
-        }, 760),
-        setTimeout(() => {
-          setIntroStep('GO!');
-          soundFX.playRoundStart();
-          soundFX.playCountdownBegin();
-        }, 1140),
-        setTimeout(() => {
-          setIntroStep(null);
-          inputRef.current?.focus();
-        }, 1520)
-      );
+      // Game Starting Countdown aligned to server roundStartedAt: 3 -> 2 -> 1 -> GO!
+      if (elapsedMs < 380) {
+        setIntroStep('3');
+        soundFX.playTick(false);
+        introTimersRef.current.push(
+          setTimeout(() => {
+            setIntroStep('2');
+            soundFX.playTick(false);
+          }, 380 - elapsedMs),
+          setTimeout(() => {
+            setIntroStep('1');
+            soundFX.playTick(false);
+          }, 760 - elapsedMs),
+          setTimeout(() => {
+            setIntroStep('GO!');
+            soundFX.playRoundStart();
+            soundFX.playCountdownBegin();
+          }, 1140 - elapsedMs),
+          setTimeout(() => {
+            setIntroStep(null);
+            inputRef.current?.focus();
+          }, 1520 - elapsedMs)
+        );
+      } else if (elapsedMs < 760) {
+        setIntroStep('2');
+        soundFX.playTick(false);
+        introTimersRef.current.push(
+          setTimeout(() => {
+            setIntroStep('1');
+            soundFX.playTick(false);
+          }, 760 - elapsedMs),
+          setTimeout(() => {
+            setIntroStep('GO!');
+            soundFX.playRoundStart();
+            soundFX.playCountdownBegin();
+          }, 1140 - elapsedMs),
+          setTimeout(() => {
+            setIntroStep(null);
+            inputRef.current?.focus();
+          }, 1520 - elapsedMs)
+        );
+      } else if (elapsedMs < 1140) {
+        setIntroStep('1');
+        soundFX.playTick(false);
+        introTimersRef.current.push(
+          setTimeout(() => {
+            setIntroStep('GO!');
+            soundFX.playRoundStart();
+            soundFX.playCountdownBegin();
+          }, 1140 - elapsedMs),
+          setTimeout(() => {
+            setIntroStep(null);
+            inputRef.current?.focus();
+          }, 1520 - elapsedMs)
+        );
+      } else {
+        setIntroStep('GO!');
+        soundFX.playRoundStart();
+        soundFX.playCountdownBegin();
+        introTimersRef.current.push(
+          setTimeout(() => {
+            setIntroStep(null);
+            inputRef.current?.focus();
+          }, 1520 - elapsedMs)
+        );
+      }
     } else {
-      // Subsequent New Round Announcement
+      // Subsequent New Round Announcement aligned to server roundStartedAt
       setIntroStep('ROUND');
       soundFX.playRoundStart();
+      if (elapsedMs < 220) {
+        introTimersRef.current.push(
+          setTimeout(() => {
+            soundFX.playCountdownBegin();
+          }, 220 - elapsedMs)
+        );
+      } else {
+        soundFX.playCountdownBegin();
+      }
       introTimersRef.current.push(
-        setTimeout(() => {
-          soundFX.playCountdownBegin();
-        }, 220),
         setTimeout(() => {
           setIntroStep(null);
           inputRef.current?.focus();
-        }, 1180)
+        }, Math.max(0, 1180 - elapsedMs))
       );
     }
 
     return () => clearIntroTimers();
-  }, [room.currentRound, room.currentPrompt?.id]);
+  }, [room.roundId, room.currentRound, room.currentPrompt?.id]);
 
   useEffect(() => {
     if (!room.roundEndsAt) return;
-    const totalMs = room.settings.roundDurationSec * 1000;
+    const totalMs = durationSec * 1000;
 
     const update = () => {
       const serverNow = Date.now() + clockOffsetMs;
@@ -176,8 +244,9 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
     const interval = setInterval(update, 65);
     return () => clearInterval(interval);
   }, [
+    room.roundId,
     room.roundEndsAt,
-    room.settings.roundDurationSec,
+    durationSec,
     clockOffsetMs,
     onTimerLowTrigger,
     onRoundEndTrigger,
@@ -204,7 +273,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
     inputRef.current?.focus();
   };
 
-  const totalDurationMs = room.settings.roundDurationSec * 1000;
+  const totalDurationMs = durationSec * 1000;
   const progressPct = Math.max(0, Math.min(100, (remainingMs / totalDurationMs) * 100));
   const secondsLeft = Math.ceil(remainingMs / 1000);
   const isTimeUp = remainingMs <= 0;
@@ -264,7 +333,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
       {/* Primary Focus: Question Card (or Intro Transition) + Transparent 3D Mochi beside it */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         <section
-          key={`${room.currentRound}-${room.currentPrompt?.id ?? ''}`}
+          key={room.roundId ?? `${room.currentRound}-${room.currentPrompt?.id ?? ''}`}
           className="mochi-card lg:col-span-9 relative overflow-hidden rounded-[32px] p-6 sm:p-10 min-h-[300px] flex flex-col justify-center"
         >
           {introActive ? (

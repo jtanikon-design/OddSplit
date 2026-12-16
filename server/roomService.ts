@@ -87,10 +87,13 @@ export interface PersistedPlayer {
 export interface PersistedRoom {
   code: string;
   phase: RoomPhase;
+  stateVersion?: number;
   settings: RoomSettings;
   players: PersistedPlayer[];
   promptIds: string[];
   currentRound: number;
+  roundId?: string | null;
+  roundStartedAt?: number | null;
   roundEndsAt: number | null;
   reveal: RoundRevealPayload | null;
   createdAt: number;
@@ -232,16 +235,24 @@ function buildSnapshot(
   const promptId =
     room.currentRound > 0 ? room.promptIds[room.currentRound - 1] : undefined;
   const promptDef = promptId ? PROMPT_MAP.get(promptId) : undefined;
+  const stateVersion =
+    typeof room.stateVersion === 'number' && Number.isFinite(room.stateVersion)
+      ? room.stateVersion
+      : 1;
 
   return {
     code: room.code,
     phase: room.phase,
+    stateVersion,
     settings: room.settings,
     players: room.players.map((p) => toPublicPlayer(p, counts)),
     currentRound: room.currentRound,
     totalRounds: room.settings.rounds,
-    currentPrompt: promptDef ? toPublicPromptInfo(promptDef) : null,
+    roundId: room.roundId ?? null,
+    roundStartedAt: room.roundStartedAt ?? null,
     roundEndsAt: room.roundEndsAt,
+    roundDurationSec: room.settings.roundDurationSec,
+    currentPrompt: promptDef ? toPublicPromptInfo(promptDef) : null,
     serverNow: Date.now(),
     myPlayerId: forPlayerId,
     mySubmissions,
@@ -290,8 +301,19 @@ async function tryCreateInitialTokenRequest(
   }
 }
 
+function bumpStateVersion(room: PersistedRoom): number {
+  const current =
+    typeof room.stateVersion === 'number' && Number.isFinite(room.stateVersion)
+      ? room.stateVersion
+      : 0;
+  const next = current + 1;
+  room.stateVersion = next;
+  return next;
+}
+
 async function saveRoom(room: PersistedRoom, syncPublicIndex = false): Promise<void> {
   const kv = getKvClient();
+  bumpStateVersion(room);
   room.updatedAt = Date.now();
   const setPromise = kv.set(roomKey(room.code), room, { ex: ROOM_TTL_SEC });
   if (!syncPublicIndex) {
@@ -454,10 +476,13 @@ export async function createRoom(payload: {
     const candidate: PersistedRoom = {
       code,
       phase: 'LOBBY',
+      stateVersion: 1,
       settings: defaultSettings(payload.settings),
       players: [hostPlayer],
       promptIds: [],
       currentRound: 0,
+      roundId: null,
+      roundStartedAt: null,
       roundEndsAt: null,
       reveal: null,
       createdAt: now,
@@ -692,13 +717,18 @@ function advanceToNextRoundInMemory(room: PersistedRoom): void {
   room.currentRound += 1;
   if (room.currentRound > room.settings.rounds || room.currentRound > room.promptIds.length) {
     room.phase = 'GAME_OVER';
+    room.roundId = null;
+    room.roundStartedAt = null;
     room.roundEndsAt = null;
     return;
   }
 
+  const startedAt = Date.now();
   room.phase = 'PLAYING';
   room.reveal = null;
-  room.roundEndsAt = Date.now() + room.settings.roundDurationSec * 1000;
+  room.roundId = `${room.code}-r${room.currentRound}-${crypto.randomUUID().slice(0, 8)}`;
+  room.roundStartedAt = startedAt;
+  room.roundEndsAt = startedAt + room.settings.roundDurationSec * 1000;
   for (const p of room.players) {
     p.isLateSpectator = false;
   }
@@ -715,7 +745,9 @@ export async function startGame(payload: {
   }
 
   const prompts = selectPromptsForRoom(room.settings.packIds, room.settings.rounds);
-  await clearRoundSubmissionKeys(room.code, Math.max(room.settings.rounds, room.promptIds.length));
+  const previousPromptCount = room.promptIds.length;
+  const keysToClear =
+    previousPromptCount > 0 ? Math.max(room.settings.rounds, previousPromptCount) : 0;
 
   room.promptIds = prompts.map((p) => p.id);
   room.currentRound = 0;
@@ -728,7 +760,11 @@ export async function startGame(payload: {
   }
 
   advanceToNextRoundInMemory(room);
-  await saveRoom(room);
+  if (keysToClear > 0) {
+    await Promise.all([saveRoom(room), clearRoundSubmissionKeys(room.code, keysToClear)]);
+  } else {
+    await saveRoom(room);
+  }
   await broadcastSanitizedRoomState(room, {});
 
   return buildSnapshot(room, {}, host.id, []);
@@ -1039,6 +1075,8 @@ export async function finalizeRound(payload: {
       }));
 
     room.phase = 'REVEAL';
+    room.roundId = null;
+    room.roundStartedAt = null;
     room.roundEndsAt = null;
     room.reveal = {
       roundNumber: targetRound,
@@ -1102,6 +1140,8 @@ export async function playAgain(payload: {
 
   room.phase = 'LOBBY';
   room.currentRound = 0;
+  room.roundId = null;
+  room.roundStartedAt = null;
   room.roundEndsAt = null;
   room.promptIds = [];
   room.reveal = null;
