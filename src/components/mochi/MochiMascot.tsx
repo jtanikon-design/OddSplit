@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -10,11 +9,11 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import * as THREE from 'three';
 import type { Language } from '../../../shared/types.ts';
 import type { MochiMood } from '../../lib/mochiDialogue.ts';
 import { mochiVoice } from '../../lib/mochiVoice.ts';
-import { MochiModel, StudioEnvironment } from './MochiModel.tsx';
+
+const MochiStage = lazy(() => import('./MochiStage.tsx'));
 
 export type MochiPlacement = 'hero' | 'lobby' | 'gameplay' | 'reveal' | 'podium';
 
@@ -216,38 +215,36 @@ export const MochiMascot: React.FC<MochiMascotProps> = ({
         title="Click Mochi!"
       >
         {!webglFailed ? (
-          <Canvas
-            dpr={effectiveDpr}
-            camera={{ position: [0, 0.08, 4.1], fov: 38 }}
-            style={{ background: 'transparent' }}
-            gl={{
-              alpha: true,
-              antialias: !isSoftwareGl && !ecoMode,
-              powerPreference: ecoMode ? 'low-power' : 'high-performance',
-              toneMapping: THREE.ACESFilmicToneMapping,
-              toneMappingExposure: 1.08,
-            }}
-            onCreated={({ gl }) => {
-              gl.setClearColor(0x000000, 0);
-              gl.domElement.addEventListener('webglcontextlost', (ev) => {
-                ev.preventDefault();
-                setWebglFailed(true);
-              });
-              gl.domElement.addEventListener('webglcontextrestored', () => {
-                setWebglFailed(false);
-              });
-            }}
+          <Suspense
+            fallback={
+              <button
+                type="button"
+                onClick={triggerClickReaction}
+                className="w-full h-full flex items-center justify-center cursor-pointer"
+                aria-label="Mochi mascot"
+              >
+                <div className="w-20 h-20 rounded-full bg-gradient-to-br from-violet-300 via-purple-400 to-violet-600 shadow-md flex flex-col items-center justify-center border-2 border-white">
+                  <div className="flex gap-3">
+                    <span className="w-3 h-3 rounded-full bg-[#3B0764] border-2 border-white" />
+                    <span className="w-3 h-3 rounded-full bg-[#3B0764] border-2 border-white" />
+                  </div>
+                  <div className="w-4 h-2 rounded-b-full bg-[#3B0764] mt-1.5" />
+                </div>
+              </button>
+            }
           >
-            <StudioEnvironment ecoMode={ecoMode || isSoftwareGl} />
-            <MochiModel
+            <MochiStage
               mood={mood}
               speaking={speaking}
               clickBurst={clickBurst}
-              ecoMode={ecoMode || isSoftwareGl}
+              ecoMode={ecoMode}
+              isSoftwareGl={isSoftwareGl}
+              effectiveDpr={effectiveDpr}
               pointerRef={pointerRef}
               onMascotClick={triggerClickReaction}
+              onWebglFailed={setWebglFailed}
             />
-          </Canvas>
+          </Suspense>
         ) : (
           <button
             type="button"

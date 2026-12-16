@@ -24,11 +24,19 @@ import type {
   RoomStateSnapshot,
   RoundRevealPayload,
 } from '../shared/types.ts';
+import type { TokenRequest } from '@ably/pubsub-server';
 import { getKvClient } from './kv.ts';
-import { getAblyChannelPresenceIds, publishRoomEvent } from './realtime.ts';
+import {
+  createScopedAblyTokenRequest,
+  getAblyChannelPresenceIds,
+  isAblyConfigured,
+  publishRoomEvent,
+} from './realtime.ts';
 
 const MAX_PLAYERS = 20;
 const ROOM_TTL_SEC = 6 * 60 * 60; // 6 hours
+const PRESENCE_STALE_MS = 35_000;
+const HOST_DISCONNECT_GRACE_MS = 30_000;
 const PUBLIC_ROOMS_KEY = 'oddsplit:rooms:public';
 const PLAYER_COLORS = [
   '#2563EB',
@@ -241,9 +249,20 @@ function buildSnapshot(
   };
 }
 
-function assignHostIfNeeded(room: PersistedRoom): boolean {
+function assignHostIfNeeded(
+  room: PersistedRoom,
+  options?: { immediate?: boolean; now?: number }
+): boolean {
   const currentHost = room.players.find((p) => p.isHost);
   if (currentHost && currentHost.connected) return false;
+
+  const now = options?.now ?? Date.now();
+  if (currentHost && !options?.immediate) {
+    const offlineSince = currentHost.disconnectedAt ?? currentHost.lastSeenAt;
+    if (now - offlineSince < HOST_DISCONNECT_GRACE_MS) {
+      return false;
+    }
+  }
 
   const nextHost = room.players.find((p) => p.connected) ?? room.players[0];
   if (!nextHost) return false;
@@ -259,15 +278,31 @@ function assignHostIfNeeded(room: PersistedRoom): boolean {
   return changed;
 }
 
-async function saveRoom(room: PersistedRoom): Promise<void> {
+async function tryCreateInitialTokenRequest(
+  roomCode: string,
+  playerId: string
+): Promise<TokenRequest | undefined> {
+  if (!isAblyConfigured()) return undefined;
+  try {
+    return await createScopedAblyTokenRequest(roomCode, playerId);
+  } catch {
+    return undefined;
+  }
+}
+
+async function saveRoom(room: PersistedRoom, syncPublicIndex = false): Promise<void> {
   const kv = getKvClient();
   room.updatedAt = Date.now();
-  await kv.set(roomKey(room.code), room, { ex: ROOM_TTL_SEC });
-  if (room.settings.privacy === 'public') {
-    await kv.sadd(PUBLIC_ROOMS_KEY, room.code);
-  } else {
-    await kv.srem(PUBLIC_ROOMS_KEY, room.code);
+  const setPromise = kv.set(roomKey(room.code), room, { ex: ROOM_TTL_SEC });
+  if (!syncPublicIndex) {
+    await setPromise;
+    return;
   }
+  const indexPromise =
+    room.settings.privacy === 'public'
+      ? kv.sadd(PUBLIC_ROOMS_KEY, room.code)
+      : kv.srem(PUBLIC_ROOMS_KEY, room.code);
+  await Promise.all([setPromise, indexPromise]);
 }
 
 async function loadRoomOrThrow(rawCode: string | undefined): Promise<PersistedRoom> {
@@ -335,12 +370,11 @@ export async function getPublicRooms(): Promise<PublicRoomListing[]> {
   const codes = await kv.smembers(PUBLIC_ROOMS_KEY);
   if (codes.length === 0) return [];
 
-  const rooms = await Promise.all(
-    codes.map(async (code) => ({
-      code,
-      room: await kv.get<PersistedRoom>(roomKey(code)),
-    }))
-  );
+  const fetched = await kv.mget<PersistedRoom>(...codes.map((code) => roomKey(code)));
+  const rooms = codes.map((code, idx) => ({
+    code,
+    room: fetched[idx] ?? null,
+  }));
 
   const staleCodes: string[] = [];
   const listings: PublicRoomListing[] = [];
@@ -392,6 +426,7 @@ export async function createRoom(payload: {
   code: string;
   playerToken: string;
   myPlayerId: string;
+  ablyTokenRequest?: TokenRequest;
   snapshot: RoomStateSnapshot;
 }> {
   const kv = getKvClient();
@@ -446,15 +481,19 @@ export async function createRoom(payload: {
     );
   }
 
-  if (createdRoom.settings.privacy === 'public') {
-    await kv.sadd(PUBLIC_ROOMS_KEY, createdRoom.code);
-  }
+  const [, ablyTokenRequest] = await Promise.all([
+    createdRoom.settings.privacy === 'public'
+      ? kv.sadd(PUBLIC_ROOMS_KEY, createdRoom.code)
+      : Promise.resolve(0),
+    tryCreateInitialTokenRequest(createdRoom.code, playerId),
+  ]);
 
   const snapshot = buildSnapshot(createdRoom, {}, playerId, []);
   return {
     code: createdRoom.code,
     playerToken: token,
     myPlayerId: playerId,
+    ablyTokenRequest,
     snapshot,
   };
 }
@@ -468,6 +507,7 @@ export async function joinRoom(payload: {
   code: string;
   playerToken: string;
   myPlayerId: string;
+  ablyTokenRequest?: TokenRequest;
   snapshot: RoomStateSnapshot;
 }> {
   const room = await loadRoomOrThrow(payload.code);
@@ -482,20 +522,19 @@ export async function joinRoom(payload: {
     if (payload.nickname && payload.nickname.trim()) {
       existing.nickname = sanitizeNickname(payload.nickname);
     }
-    assignHostIfNeeded(room);
-    await saveRoom(room);
-
-    const { counts, mySubmissions } = await loadRoundCountsAndMine(
-      room.code,
-      room.currentRound,
-      existing.id
-    );
+    assignHostIfNeeded(room, { now });
+    const [, { counts, mySubmissions }, ablyTokenRequest] = await Promise.all([
+      saveRoom(room),
+      loadRoundCountsAndMine(room.code, room.currentRound, existing.id),
+      tryCreateInitialTokenRequest(room.code, existing.id),
+    ]);
     await broadcastSanitizedRoomState(room, counts);
 
     return {
       code: room.code,
       playerToken: existing.token,
       myPlayerId: existing.id,
+      ablyTokenRequest,
       snapshot: buildSnapshot(room, counts, existing.id, mySubmissions),
     };
   }
@@ -542,16 +581,19 @@ export async function joinRoom(payload: {
   };
 
   room.players.push(newPlayer);
-  assignHostIfNeeded(room);
-  await saveRoom(room);
-
-  const { counts } = await loadRoundCountsAndMine(room.code, room.currentRound, playerId);
+  assignHostIfNeeded(room, { now });
+  const [, { counts }, ablyTokenRequest] = await Promise.all([
+    saveRoom(room),
+    loadRoundCountsAndMine(room.code, room.currentRound, playerId),
+    tryCreateInitialTokenRequest(room.code, playerId),
+  ]);
   await broadcastSanitizedRoomState(room, counts);
 
   return {
     code: room.code,
     playerToken: newToken,
     myPlayerId: playerId,
+    ablyTokenRequest,
     snapshot: buildSnapshot(room, counts, playerId, []),
   };
 }
@@ -587,7 +629,7 @@ export async function updateSettings(payload: {
   const room = await loadRoomOrThrow(payload.code);
   const host = requireHostByToken(room, payload.playerToken);
   room.settings = defaultSettings({ ...room.settings, ...(payload.settings || {}) });
-  await saveRoom(room);
+  await saveRoom(room, true);
 
   const { counts, mySubmissions } = await loadRoundCountsAndMine(
     room.code,
@@ -1104,7 +1146,7 @@ export async function leaveRoom(payload: {
   }
 
   if (leaving.isHost) {
-    assignHostIfNeeded(room);
+    assignHostIfNeeded(room, { immediate: true });
   }
   await saveRoom(room);
   await broadcastSanitizedRoomState(room);
@@ -1139,13 +1181,13 @@ export async function heartbeatAndSyncPresence(payload: {
           p.disconnectedAt = null;
           p.lastSeenAt = now;
           changed = true;
-        } else if (!present && p.connected && now - p.lastSeenAt > 12000) {
+        } else if (!present && p.connected && now - p.lastSeenAt > PRESENCE_STALE_MS) {
           p.connected = false;
           p.disconnectedAt = p.disconnectedAt ?? now;
           changed = true;
         }
       }
-      if (assignHostIfNeeded(room)) {
+      if (assignHostIfNeeded(room, { now })) {
         changed = true;
       }
     }

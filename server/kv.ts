@@ -15,6 +15,7 @@ export class ServiceConfigError extends Error {
 export interface KvClient {
   readonly backend: 'upstash' | 'memory';
   get<T>(key: string): Promise<T | null>;
+  mget<T>(...keys: string[]): Promise<(T | null)[]>;
   set(key: string, value: unknown, opts?: { ex?: number; nx?: boolean }): Promise<boolean>;
   del(...keys: string[]): Promise<number>;
   sadd(key: string, ...members: string[]): Promise<number>;
@@ -56,6 +57,12 @@ class UpstashKvClient implements KvClient {
   async get<T>(key: string): Promise<T | null> {
     const raw = await this.redis.get(key);
     return decodeStoredValue<T>(raw);
+  }
+
+  async mget<T>(...keys: string[]): Promise<(T | null)[]> {
+    if (keys.length === 0) return [];
+    const raws = await this.redis.mget<unknown[]>(...keys);
+    return Array.isArray(raws) ? raws.map((raw) => decodeStoredValue<T>(raw)) : keys.map(() => null);
   }
 
   async set(key: string, value: unknown, opts?: { ex?: number; nx?: boolean }): Promise<boolean> {
@@ -155,6 +162,10 @@ export class MemoryKvClient implements KvClient {
     const entry = this.strings.get(key);
     if (!entry) return null;
     return decodeStoredValue<T>(entry.value);
+  }
+
+  async mget<T>(...keys: string[]): Promise<(T | null)[]> {
+    return Promise.all(keys.map((key) => this.get<T>(key)));
   }
 
   async set(key: string, value: unknown, opts?: { ex?: number; nx?: boolean }): Promise<boolean> {

@@ -28,10 +28,42 @@ export default defineConfig(() => {
         },
       },
     ],
-    // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
-    // with HMR disabled cannot split React across mismatched .vite/deps hashes.
+    // Pre-bundle pre-installed runtime libraries at boot so lazy discovery
+    // with HMR disabled cannot stall or split dependencies.
     optimizeDeps: {
-      include: ['react', 'react-dom', 'react-dom/client', 'lucide-react', 'three', '@react-three/fiber'],
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'lucide-react',
+        'three',
+        '@react-three/fiber',
+        '@ably/pubsub-device',
+      ],
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (
+              id.includes('node_modules/three') ||
+              id.includes('node_modules/@react-three')
+            ) {
+              return 'three-vendor';
+            }
+            if (id.includes('node_modules/@ably')) {
+              return 'ably-vendor';
+            }
+            if (
+              id.includes('node_modules/react-dom') ||
+              id.includes('node_modules/react/')
+            ) {
+              return 'react-vendor';
+            }
+            return undefined;
+          },
+        },
+      },
     },
     resolve: {
       dedupe: ['react', 'react-dom'],

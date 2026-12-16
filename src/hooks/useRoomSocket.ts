@@ -17,6 +17,7 @@ export interface SubmitFeedback {
 
 export interface UseRoomSocketResult {
   connected: boolean;
+  joining: boolean;
   room: RoomStateSnapshot | null;
   errorMsg: string | null;
   clearError: () => void;
@@ -64,12 +65,11 @@ function getOrCreateClientId(): string {
 
 function getOrCreateToken(): string {
   try {
-    let tok = sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY);
+    let tok = sessionStorage.getItem(TOKEN_KEY);
     if (!tok) {
       tok = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
     }
     sessionStorage.setItem(TOKEN_KEY, tok);
-    localStorage.setItem(TOKEN_KEY, tok);
     return tok;
   } catch {
     return `${Date.now()}-${Math.random()}`;
@@ -120,8 +120,14 @@ export function useRoomSocket(): UseRoomSocketResult {
   const roomRef = useRef<RoomStateSnapshot | null>(null);
   const hostTransferCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAuthErrorRef = useRef<string | null>(null);
+  const initialTokenRequestRef = useRef<{
+    code: string;
+    playerId: string;
+    tokenRequest: TokenRequest;
+  } | null>(null);
 
   const [connected, setConnected] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [room, setRoom] = useState<RoomStateSnapshot | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
@@ -217,7 +223,12 @@ export function useRoomSocket(): UseRoomSocketResult {
   );
 
   const connectAblyForRoom = useCallback(
-    (code: string, playerId: string, nickname: string) => {
+    (
+      code: string,
+      playerId: string,
+      nickname: string,
+      preSignedTokenRequest?: TokenRequest
+    ) => {
       const normalized = code.trim().toUpperCase();
       if (connectedRoomRef.current === normalized && ablyRef.current) {
         return;
@@ -228,10 +239,26 @@ export function useRoomSocket(): UseRoomSocketResult {
       hasConnectedOnceRef.current = false;
 
       const effectiveClientId = (playerId || clientIdRef.current).trim();
+      initialTokenRequestRef.current = preSignedTokenRequest
+        ? { code: normalized, playerId: effectiveClientId, tokenRequest: preSignedTokenRequest }
+        : null;
+
       const realtime = createClient({
         clientId: effectiveClientId,
         autoConnect: true,
         authCallback: (_tokenParams, callback) => {
+          const cached = initialTokenRequestRef.current;
+          if (
+            cached &&
+            cached.code === normalized &&
+            cached.playerId === effectiveClientId
+          ) {
+            initialTokenRequestRef.current = null;
+            lastAuthErrorRef.current = null;
+            callback(null, cached.tokenRequest);
+            return;
+          }
+
           void (async () => {
             try {
               const res = await fetch(apiUrl('/api/realtime/auth'), {
@@ -364,7 +391,7 @@ export function useRoomSocket(): UseRoomSocketResult {
               playerToken: tokenRef.current,
               syncPresence: true,
             }).catch(() => {});
-          }, 15500);
+          }, 31000);
         }
       });
 
@@ -384,12 +411,14 @@ export function useRoomSocket(): UseRoomSocketResult {
   const createRoom = useCallback(
     (nickname: string, settings?: Partial<RoomSettings>) => {
       setErrorMsg(null);
+      setJoining(true);
       void (async () => {
         try {
           const { ok, data } = await postJson<{
             code?: string;
             playerToken?: string;
             myPlayerId?: string;
+            ablyTokenRequest?: TokenRequest;
             snapshot?: RoomStateSnapshot;
           }>('/api/rooms/create', {
             nickname,
@@ -407,7 +436,6 @@ export function useRoomSocket(): UseRoomSocketResult {
             tokenRef.current = data.playerToken;
             try {
               sessionStorage.setItem(TOKEN_KEY, data.playerToken);
-              localStorage.setItem(TOKEN_KEY, data.playerToken);
             } catch {
               // ignore
             }
@@ -421,9 +449,16 @@ export function useRoomSocket(): UseRoomSocketResult {
           const resolvedPlayerId =
             data.myPlayerId || data.snapshot.myPlayerId || clientIdRef.current;
           applySnapshot(data.snapshot, 'http');
-          connectAblyForRoom(data.code, resolvedPlayerId, nickname);
+          connectAblyForRoom(
+            data.code,
+            resolvedPlayerId,
+            nickname,
+            data.ablyTokenRequest
+          );
         } catch {
           setErrorMsg('Network error creating room. Check your connection.');
+        } finally {
+          setJoining(false);
         }
       })();
     },
@@ -433,6 +468,7 @@ export function useRoomSocket(): UseRoomSocketResult {
   const joinRoom = useCallback(
     (code: string, nickname: string) => {
       setErrorMsg(null);
+      setJoining(true);
       const cleanCode = code.trim().toUpperCase();
       void (async () => {
         try {
@@ -440,6 +476,7 @@ export function useRoomSocket(): UseRoomSocketResult {
             code?: string;
             playerToken?: string;
             myPlayerId?: string;
+            ablyTokenRequest?: TokenRequest;
             snapshot?: RoomStateSnapshot;
           }>('/api/rooms/join', {
             code: cleanCode,
@@ -464,7 +501,6 @@ export function useRoomSocket(): UseRoomSocketResult {
             tokenRef.current = data.playerToken;
             try {
               sessionStorage.setItem(TOKEN_KEY, data.playerToken);
-              localStorage.setItem(TOKEN_KEY, data.playerToken);
             } catch {
               // ignore
             }
@@ -478,9 +514,16 @@ export function useRoomSocket(): UseRoomSocketResult {
           const resolvedPlayerId =
             data.myPlayerId || data.snapshot.myPlayerId || clientIdRef.current;
           applySnapshot(data.snapshot, 'http');
-          connectAblyForRoom(data.code, resolvedPlayerId, nickname);
+          connectAblyForRoom(
+            data.code,
+            resolvedPlayerId,
+            nickname,
+            data.ablyTokenRequest
+          );
         } catch {
           setErrorMsg('Network error joining room. Check your connection.');
+        } finally {
+          setJoining(false);
         }
       })();
     },
@@ -523,7 +566,7 @@ export function useRoomSocket(): UseRoomSocketResult {
           applySnapshot(data.snapshot, 'http');
         }
       }).catch(() => {});
-    }, 25000);
+    }, 18000);
 
     return () => clearInterval(interval);
   }, [room?.code, applySnapshot]);
@@ -774,6 +817,7 @@ export function useRoomSocket(): UseRoomSocketResult {
 
   return {
     connected,
+    joining,
     room,
     errorMsg,
     clearError,

@@ -1,14 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { Language } from '../shared/types.ts';
-import { AudioSettingsModal } from './components/AudioSettingsModal.tsx';
-import { DailyChallengeView } from './components/DailyChallengeView.tsx';
-import { GameOverView } from './components/GameOverView.tsx';
-import { GamePlayView } from './components/GamePlayView.tsx';
 import { HomeView } from './components/HomeView.tsx';
 import { LobbyView } from './components/LobbyView.tsx';
-import { RevealView } from './components/RevealView.tsx';
 import { TopBar } from './components/TopBar.tsx';
 import type { MochiCompanionProps } from './components/mochi/MochiMascot.tsx';
+
+const AudioSettingsModal = lazy(() =>
+  import('./components/AudioSettingsModal.tsx').then((m) => ({
+    default: m.AudioSettingsModal,
+  }))
+);
+const DailyChallengeView = lazy(() =>
+  import('./components/DailyChallengeView.tsx').then((m) => ({
+    default: m.DailyChallengeView,
+  }))
+);
+const GameOverView = lazy(() =>
+  import('./components/GameOverView.tsx').then((m) => ({ default: m.GameOverView }))
+);
+const GamePlayView = lazy(() =>
+  import('./components/GamePlayView.tsx').then((m) => ({ default: m.GamePlayView }))
+);
+const RevealView = lazy(() =>
+  import('./components/RevealView.tsx').then((m) => ({ default: m.RevealView }))
+);
 import { useRoomSocket } from './hooks/useRoomSocket.ts';
 import {
   mochiDialogue,
@@ -64,6 +79,7 @@ export default function App() {
   });
 
   const {
+    joining,
     room,
     errorMsg,
     clearError,
@@ -587,11 +603,15 @@ export default function App() {
         onOpenAudio={() => setAudioSettingsOpen(true)}
       />
 
-      <AudioSettingsModal
-        open={audioSettingsOpen}
-        language={language}
-        onClose={() => setAudioSettingsOpen(false)}
-      />
+      {audioSettingsOpen && (
+        <Suspense fallback={null}>
+          <AudioSettingsModal
+            open={audioSettingsOpen}
+            language={language}
+            onClose={() => setAudioSettingsOpen(false)}
+          />
+        </Suspense>
+      )}
 
       <div className="flex-1">
         {room ? (
@@ -604,43 +624,61 @@ export default function App() {
               onKickPlayer={kickPlayer}
               onStartGame={startGame}
             />
-          ) : room.phase === 'PLAYING' ? (
-            <GamePlayView
-              room={room}
-              language={language}
-              clockOffsetMs={clockOffsetMs}
-              lastFeedback={lastFeedback}
-              muted={muted}
-              mochi={mochiProps}
-              onToggleMute={handleToggleMute}
-              onSubmitWord={submitWord}
-              onTimerLowTrigger={handleTimerLow}
-              onRoundEndTrigger={handleRoundEnd}
-              onAnswerFeedback={handleAnswerFeedback}
-            />
-          ) : room.phase === 'REVEAL' ? (
-            <RevealView
-              room={room}
-              language={language}
-              mochi={mochiProps}
-              onNextRound={nextRound}
-            />
           ) : (
-            <GameOverView
-              room={room}
-              language={language}
-              mochi={mochiProps}
-              onPlayAgain={handlePlayAgainRematch}
-              onReturnToLobby={handleReturnToLobby}
-              onLeaveRoom={handleLeave}
-            />
+            <Suspense
+              fallback={
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 text-center text-sm font-bold text-[#5B388B]">
+                  Loading round...
+                </div>
+              }
+            >
+              {room.phase === 'PLAYING' ? (
+                <GamePlayView
+                  room={room}
+                  language={language}
+                  clockOffsetMs={clockOffsetMs}
+                  lastFeedback={lastFeedback}
+                  muted={muted}
+                  mochi={mochiProps}
+                  onToggleMute={handleToggleMute}
+                  onSubmitWord={submitWord}
+                  onTimerLowTrigger={handleTimerLow}
+                  onRoundEndTrigger={handleRoundEnd}
+                  onAnswerFeedback={handleAnswerFeedback}
+                />
+              ) : room.phase === 'REVEAL' ? (
+                <RevealView
+                  room={room}
+                  language={language}
+                  mochi={mochiProps}
+                  onNextRound={nextRound}
+                />
+              ) : (
+                <GameOverView
+                  room={room}
+                  language={language}
+                  mochi={mochiProps}
+                  onPlayAgain={handlePlayAgainRematch}
+                  onReturnToLobby={handleReturnToLobby}
+                  onLeaveRoom={handleLeave}
+                />
+              )}
+            </Suspense>
           )
         ) : showDaily ? (
-          <DailyChallengeView
-            nickname={effectiveNickname}
-            language={language}
-            onBackHome={() => setShowDaily(false)}
-          />
+          <Suspense
+            fallback={
+              <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 text-center text-sm font-bold text-[#5B388B]">
+                Loading Daily Challenge...
+              </div>
+            }
+          >
+            <DailyChallengeView
+              nickname={effectiveNickname}
+              language={language}
+              onBackHome={() => setShowDaily(false)}
+            />
+          </Suspense>
         ) : (
           <HomeView
             nickname={nickname}
@@ -652,6 +690,7 @@ export default function App() {
             onToggleMute={handleToggleMute}
             onVolumeChange={handleVolumeChange}
             initialRoomCode={urlRoomCode}
+            joining={joining}
             errorMsg={errorMsg}
             onDismissError={clearError}
             onCreateRoom={handleCreateRoom}

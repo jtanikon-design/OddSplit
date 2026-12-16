@@ -28,6 +28,7 @@ interface HomeViewProps {
   onToggleMute: () => void;
   onVolumeChange: (val: number) => void;
   initialRoomCode: string;
+  joining?: boolean;
   errorMsg: string | null;
   onDismissError: () => void;
   onCreateRoom: (packIds?: string[]) => void;
@@ -59,6 +60,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onToggleMute,
   onVolumeChange,
   initialRoomCode,
+  joining = false,
   errorMsg,
   onDismissError,
   onCreateRoom,
@@ -105,8 +107,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   useEffect(() => {
     fetchPublicRooms();
-    const timer = setInterval(fetchPublicRooms, 10000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        fetchPublicRooms();
+      }
+    }, 10000);
+    const onVisibility = () => {
+      if (!document.hidden) fetchPublicRooms();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   const handleRandomizeName = () => {
@@ -257,6 +270,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="lg:col-span-3">
               <button
                 type="button"
+                disabled={joining}
                 onClick={() => {
                   soundFX.playClick();
                   onCreateRoom();
@@ -268,7 +282,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 onMouseLeave={() => onPlayHover(false)}
                 onFocus={() => onPlayHover(true)}
                 onBlur={() => onPlayHover(false)}
-                className="mochi-btn-primary w-full px-5 py-3.5 text-sm font-bold rounded-2xl flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                className="mochi-btn-primary w-full px-5 py-3.5 text-sm font-bold disabled:opacity-60 disabled:cursor-wait rounded-2xl flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>{t.createRoom}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -288,11 +302,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
               />
               <button
                 type="submit"
-                disabled={joinCode.trim().length < 3}
+                disabled={joining || joinCode.trim().length < 3}
                 onMouseEnter={() => soundFX.playHover()}
                 className="mochi-btn-blush px-5 py-3 text-sm font-bold disabled:opacity-45 disabled:cursor-not-allowed rounded-2xl whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {t.joinRoom}
+                {joining ? 'Joining...' : t.joinRoom}
               </button>
             </form>
           </div>
@@ -300,12 +314,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <button
               type="button"
+              disabled={joining}
               onClick={() => {
                 soundFX.playClick();
                 onQuickPlay();
               }}
               onMouseEnter={() => soundFX.playHover()}
-              className="px-4 py-2.5 text-sm font-bold text-[#78350F] bg-[#FFFBEB] border-2 border-[#FDE68A] hover:bg-[#FEF3C7] rounded-2xl flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-4 py-2.5 text-sm font-bold text-[#78350F] bg-[#FFFBEB] border-2 border-[#FDE68A] hover:bg-[#FEF3C7] disabled:opacity-60 rounded-2xl flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Zap className="w-4 h-4 text-amber-500" />
               <span>{t.quickPlay}</span>
@@ -437,6 +452,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <img
                         src={pack.imagePath}
                         alt={pack.name[language]}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         onError={() =>
                           setFailedPacks((prev) => ({ ...prev, [pack.id]: true }))
@@ -538,12 +555,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
                 <button
                   type="button"
+                  disabled={joining}
                   onClick={() => {
                     soundFX.playClick();
                     onJoinRoom(r.code);
                   }}
                   onMouseEnter={() => soundFX.playHover()}
-                  className="mochi-btn-primary px-4 py-2 text-xs font-bold rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                  className="mochi-btn-primary px-4 py-2 text-xs font-bold disabled:opacity-55 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {t.joinBtn}
                 </button>

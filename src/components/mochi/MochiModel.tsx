@@ -331,6 +331,7 @@ export const MochiModel: React.FC<MochiModelProps> = ({
   const lastClickBurstRef = useRef(clickBurst);
   const blinkTimerRef = useRef(2.4);
   const frameAccumulatorRef = useRef(0);
+  const animTimer = useMemo(() => new THREE.Timer(), []);
 
   const textures = useMemo(() => {
     return {
@@ -553,6 +554,15 @@ export const MochiModel: React.FC<MochiModelProps> = ({
     }
   }, [clickBurst]);
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      animTimer.connect(document);
+    }
+    return () => {
+      animTimer.dispose();
+    };
+  }, [animTimer]);
+
   // Soft peripheral fluff nubbins for plush body silhouette
   const sidePuffs = useMemo<[number, number, number, number][]>(
     () => [
@@ -564,15 +574,16 @@ export const MochiModel: React.FC<MochiModelProps> = ({
     []
   );
 
-  useFrame((state, rawDelta) => {
-    const delta = Math.min(rawDelta, 0.08);
+  useFrame(() => {
+    animTimer.update();
+    const delta = Math.min(animTimer.getDelta(), 0.08);
     if (ecoMode) {
       frameAccumulatorRef.current += delta;
       if (frameAccumulatorRef.current < 1 / 30) return;
       frameAccumulatorRef.current = 0;
     }
 
-    const t = state.clock.getElapsedTime();
+    const t = animTimer.getElapsed();
     const root = rootRef.current;
     const body = bodyGroupRef.current;
     if (!root || !body) return;
