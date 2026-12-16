@@ -17,6 +17,7 @@ interface GamePlayViewProps {
   onToggleMute: () => void;
   onSubmitWord: (word: string) => void;
   onTimerLowTrigger?: () => void;
+  onRoundEndTrigger?: () => void;
   onAnswerFeedback?: (ok: boolean, word: string) => void;
 }
 
@@ -30,6 +31,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
   onToggleMute,
   onSubmitWord,
   onTimerLowTrigger,
+  onRoundEndTrigger,
   onAnswerFeedback,
 }) => {
   const t = UI_TEXT[language];
@@ -41,6 +43,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const lastTickSecondRef = useRef<number | null>(null);
   const lowTriggeredRef = useRef<boolean>(false);
+  const roundEndedTriggeredRef = useRef<boolean>(false);
   const lastFeedbackIdRef = useRef<number | null>(null);
 
   const me = room.players.find((p) => p.id === room.myPlayerId);
@@ -50,6 +53,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
     setInputValue('');
     lastTickSecondRef.current = null;
     lowTriggeredRef.current = false;
+    roundEndedTriggeredRef.current = false;
     soundFX.playRoundStart();
     const focusTimer = setTimeout(() => {
       inputRef.current?.focus();
@@ -77,6 +81,10 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
       }
       if (left <= 0) {
         setRemainingMs(0);
+        if (!roundEndedTriggeredRef.current) {
+          roundEndedTriggeredRef.current = true;
+          onRoundEndTrigger?.();
+        }
       }
       return totalMs;
     };
@@ -84,7 +92,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
     update();
     const interval = setInterval(update, 80);
     return () => clearInterval(interval);
-  }, [room.roundEndsAt, room.settings.roundDurationSec, clockOffsetMs, onTimerLowTrigger]);
+  }, [room.roundEndsAt, room.settings.roundDurationSec, clockOffsetMs, onTimerLowTrigger, onRoundEndTrigger]);
 
   useEffect(() => {
     if (!lastFeedback || lastFeedback.id === lastFeedbackIdRef.current) return;

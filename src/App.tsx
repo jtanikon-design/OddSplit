@@ -116,15 +116,30 @@ export default function App() {
   const prevPhaseRef = useRef<string | null>(null);
   const prevRoundRef = useRef<number>(0);
   const prevRevealRoundRef = useRef<number>(0);
+  const lobbyCrowdTierRef = useRef<number>(0);
+  const gameplayStreakRef = useRef<number>(0);
+  const revealReactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const getCrowdTier = (count: number) => (count >= 10 ? 3 : count >= 6 ? 2 : count >= 3 ? 1 : 0);
 
   useEffect(() => {
+    const clearRevealTimer = () => {
+      if (revealReactionTimerRef.current) {
+        clearTimeout(revealReactionTimerRef.current);
+        revealReactionTimerRef.current = null;
+      }
+    };
+
     if (!room) {
       if (prevRoomCodeRef.current !== null) {
+        clearRevealTimer();
         prevRoomCodeRef.current = null;
         prevPlayerIdsRef.current = new Set();
         prevPhaseRef.current = null;
         prevRoundRef.current = 0;
         prevRevealRoundRef.current = 0;
+        lobbyCrowdTierRef.current = 0;
+        gameplayStreakRef.current = 0;
         triggerMochi('home_greet', {}, false);
       }
       return;
@@ -132,20 +147,45 @@ export default function App() {
 
     // Entered a new room
     if (prevRoomCodeRef.current !== room.code) {
+      clearRevealTimer();
       prevRoomCodeRef.current = room.code;
       prevPlayerIdsRef.current = new Set(room.players.map((p) => p.id));
       prevPhaseRef.current = room.phase;
       prevRoundRef.current = room.currentRound;
+      prevRevealRoundRef.current = room.reveal?.roundNumber ?? 0;
+      gameplayStreakRef.current = 0;
+
+      const crowdTier = getCrowdTier(room.players.length);
+      lobbyCrowdTierRef.current = crowdTier;
       const me = room.players.find((p) => p.id === room.myPlayerId);
-      triggerMochi('player_joined', { playerName: me?.nickname }, true);
+
+      if (room.phase === 'LOBBY' && crowdTier >= 1) {
+        triggerMochi(
+          'lobby_crowded',
+          { playerName: me?.nickname, playerCount: room.players.length },
+          true
+        );
+      } else {
+        triggerMochi('player_joined', { playerName: me?.nickname }, true);
+      }
       return;
     }
 
-    // Detect another player joining
+    // Detect another player joining (and react differently as lobby fills up)
     const currentIds = new Set(room.players.map((p) => p.id));
     for (const p of room.players) {
       if (!prevPlayerIdsRef.current.has(p.id) && p.id !== room.myPlayerId) {
-        triggerMochi('player_joined', { playerName: p.nickname }, true);
+        const nextTier = getCrowdTier(room.players.length);
+        if (nextTier > lobbyCrowdTierRef.current) {
+          lobbyCrowdTierRef.current = nextTier;
+          triggerMochi(
+            'lobby_crowded',
+            { playerName: p.nickname, playerCount: room.players.length },
+            true
+          );
+        } else {
+          triggerMochi('player_joined', { playerName: p.nickname }, true);
+        }
         break;
       }
     }
@@ -156,10 +196,12 @@ export default function App() {
       room.phase === 'PLAYING' &&
       (prevPhaseRef.current !== 'PLAYING' || prevRoundRef.current !== room.currentRound)
     ) {
+      clearRevealTimer();
+      gameplayStreakRef.current = 0;
       triggerMochi('round_start', {}, true);
     }
 
-    // Detect reveal phase reactions (real rare answer or real jinx split)
+    // Detect reveal phase reactions after a brief round-end relief beat
     if (
       room.phase === 'REVEAL' &&
       room.reveal &&
@@ -174,38 +216,45 @@ export default function App() {
       );
       const jinxed = answers.find((a) => a.isJinxed);
 
-      if (rareOrApex && (rareOrApex.tier === 'mythic' || rareOrApex.tier === 'epic')) {
-        triggerMochi(
-          'rare_answer',
-          {
-            word: rareOrApex.displayWord,
-            points: rareOrApex.splitPoints + rareOrApex.apexBonus,
-          },
-          true
-        );
-      } else if (jinxed) {
-        triggerMochi(
-          'jinx_detected',
-          {
-            word: jinxed.displayWord,
-            splitCount: jinxed.playerIds.length,
-          },
-          true
-        );
-      } else if (rareOrApex) {
-        triggerMochi(
-          'rare_answer',
-          {
-            word: rareOrApex.displayWord,
-            points: rareOrApex.splitPoints + rareOrApex.apexBonus,
-          },
-          true
-        );
-      }
+      clearRevealTimer();
+      const delayMs = prevPhaseRef.current === 'PLAYING' ? 1100 : 180;
+      revealReactionTimerRef.current = setTimeout(() => {
+        if (rareOrApex && (rareOrApex.tier === 'mythic' || rareOrApex.tier === 'epic')) {
+          triggerMochi(
+            'rare_answer',
+            {
+              word: rareOrApex.displayWord,
+              points: rareOrApex.splitPoints + rareOrApex.apexBonus,
+            },
+            true
+          );
+        } else if (jinxed) {
+          triggerMochi(
+            'jinx_detected',
+            {
+              word: jinxed.displayWord,
+              splitCount: jinxed.playerIds.length,
+            },
+            true
+          );
+        } else if (rareOrApex) {
+          triggerMochi(
+            'rare_answer',
+            {
+              word: rareOrApex.displayWord,
+              points: rareOrApex.splitPoints + rareOrApex.apexBonus,
+            },
+            true
+          );
+        } else if (answers.length > 0) {
+          triggerMochi('reveal_calm', {}, true);
+        }
+      }, delayMs);
     }
 
     // Detect winner celebration
     if (room.phase === 'GAME_OVER' && prevPhaseRef.current !== 'GAME_OVER') {
+      clearRevealTimer();
       const top = [...room.players].sort((a, b) => b.score - a.score)[0];
       triggerMochi('winner_announced', { winnerName: top?.nickname }, true);
     }
@@ -213,6 +262,50 @@ export default function App() {
     prevPhaseRef.current = room.phase;
     prevRoundRef.current = room.currentRound;
   }, [room, triggerMochi]);
+
+  // Clean up reveal timer on unmount
+  useEffect(() => {
+    return () => {
+      if (revealReactionTimerRef.current) {
+        clearTimeout(revealReactionTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Occasional funny idle banter while players wait in the Lobby
+  useEffect(() => {
+    if (!room || room.phase !== 'LOBBY' || mochiHidden) return;
+    const interval = setInterval(() => {
+      triggerMochi('lobby_banter', { playerCount: room.players.length }, false);
+    }, 14500);
+    return () => clearInterval(interval);
+  }, [room?.code, room?.phase, room?.players.length, mochiHidden, triggerMochi]);
+
+  // Curious mid-round observation while players are thinking & typing answers
+  useEffect(() => {
+    if (!room || room.phase !== 'PLAYING' || !room.roundEndsAt || mochiHidden) return;
+    const durationMs = room.settings.roundDurationSec * 1000;
+    const triggerDelayMs = Math.max(6000, Math.min(12500, Math.floor(durationMs * 0.42)));
+
+    const timer = setTimeout(() => {
+      const serverNow = Date.now() + clockOffsetMs;
+      const leftMs = (room.roundEndsAt ?? 0) - serverNow;
+      if (leftMs > 7200) {
+        triggerMochi('gameplay_thinking', {}, false);
+      }
+    }, triggerDelayMs);
+
+    return () => clearTimeout(timer);
+  }, [
+    room?.code,
+    room?.phase,
+    room?.currentRound,
+    room?.roundEndsAt,
+    room?.settings.roundDurationSec,
+    clockOffsetMs,
+    mochiHidden,
+    triggerMochi,
+  ]);
 
   // Update greeting line cleanly when user changes homepage language
   useEffect(() => {
@@ -354,6 +447,10 @@ export default function App() {
     triggerMochi('timer_low', {}, true);
   }, [triggerMochi]);
 
+  const handleRoundEnd = useCallback(() => {
+    triggerMochi('round_ended', {}, false);
+  }, [triggerMochi]);
+
   const lastPlayHoverAtRef = useRef(0);
   const handlePlayButtonHover = useCallback(
     (hovering: boolean) => {
@@ -377,9 +474,19 @@ export default function App() {
 
   const handleAnswerFeedback = useCallback(
     (ok: boolean, word: string) => {
+      const submittedCount = room?.mySubmissions.length ?? 0;
+      if (
+        ok &&
+        (submittedCount === 3 || submittedCount === 6) &&
+        gameplayStreakRef.current < submittedCount
+      ) {
+        gameplayStreakRef.current = submittedCount;
+        triggerMochi('gameplay_streak', { streakCount: submittedCount }, false);
+        return;
+      }
       triggerMochi(ok ? 'word_accepted' : 'word_rejected', { word }, false);
     },
-    [triggerMochi]
+    [room?.mySubmissions.length, triggerMochi]
   );
 
   const mochiProps: MochiCompanionProps = {
@@ -429,6 +536,7 @@ export default function App() {
               onToggleMute={handleToggleMute}
               onSubmitWord={submitWord}
               onTimerLowTrigger={handleTimerLow}
+              onRoundEndTrigger={handleRoundEnd}
               onAnswerFeedback={handleAnswerFeedback}
             />
           ) : room.phase === 'REVEAL' ? (

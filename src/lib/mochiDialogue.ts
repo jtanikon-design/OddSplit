@@ -18,10 +18,16 @@ export type MochiEventType =
   | 'home_greet'
   | 'play_hover'
   | 'player_joined'
+  | 'lobby_crowded'
+  | 'lobby_banter'
   | 'round_start'
+  | 'gameplay_thinking'
+  | 'gameplay_streak'
   | 'timer_low'
+  | 'round_ended'
   | 'jinx_detected'
   | 'rare_answer'
+  | 'reveal_calm'
   | 'winner_announced'
   | 'clicked'
   | 'word_accepted'
@@ -29,10 +35,12 @@ export type MochiEventType =
 
 export interface MochiDialoguePayload {
   playerName?: string;
+  playerCount?: number;
   word?: string;
   splitCount?: number;
   points?: number;
   winnerName?: string;
+  streakCount?: number;
 }
 
 interface DialogueEntry {
@@ -128,6 +136,80 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       }),
     },
   ],
+  lobby_crowded: [
+    {
+      id: 'lc-1',
+      mood: 'excited',
+      text: () => ({
+        en: 'Ooooh, the gang is here! This room is about to get wonderfully chaotic.',
+        es: '¡Ooooh, llegó toda la pandilla! Esta sala se va a poner caótica.',
+        fr: 'Ooooh, toute la bande est là ! Ce salon va être délicieusement chaotique.',
+        de: 'Ooooh, die ganze Truppe ist da! Gleich wird es herrlich chaotisch.',
+      }),
+    },
+    {
+      id: 'lc-2',
+      mood: 'laughing',
+      text: (p) => ({
+        en: `More players, more chaos! With ${p.playerCount || 'this many'} brains, Jinxes are guaranteed!`,
+        es: `¡Más jugadores, más caos! ¡Con ${p.playerCount || 'tantos'}, los choques están asegurados!`,
+        fr: `Plus de joueurs, plus de chaos ! À ${p.playerCount || 'autant'}, les doublons sont garantis !`,
+        de: `Mehr Spieler, mehr Chaos! Bei ${p.playerCount || 'so vielen'} Köpfen knallt der Jinx garantiert!`,
+      }),
+    },
+    {
+      id: 'lc-3',
+      mood: 'excited',
+      text: (p) => ({
+        en: `Whoa, ${p.playerCount || 'a full'} squad in here! Good luck avoiding each other’s answers!`,
+        es: `¡Vaya, ${p.playerCount || 'tremendo'} grupo! ¡Buena suerte evitando repetirse!`,
+        fr: `Waouh, ${p.playerCount || 'quel'} groupe ! Bonne chance pour éviter les doublons !`,
+        de: `Oha, ${p.playerCount || 'eine riesige'} Runde! Viel Glück beim Ausweichen!`,
+      }),
+    },
+  ],
+  lobby_banter: [
+    {
+      id: 'lb-1',
+      mood: 'curious',
+      text: () => ({
+        en: 'Everyone ready? Probably not!',
+        es: '¿Todos listos? ¡Seguramente no!',
+        fr: 'Tout le monde est prêt ? Probablement pas !',
+        de: 'Alle bereit? Wahrscheinlich nicht!',
+      }),
+    },
+    {
+      id: 'lb-2',
+      mood: 'peeking',
+      text: () => ({
+        en: 'Psst... if you type "Apple" on a fruit round, I am legally required to giggle.',
+        es: 'Pssst... si escribes "Manzana" en frutas, me veré obligado a reírme.',
+        fr: 'Chut... si tu tapes « Pomme » en manche fruits, je suis obligé de glousser.',
+        de: 'Psst... wer bei Obst „Apfel“ tippt, wird offiziell von mir ausgelacht.',
+      }),
+    },
+    {
+      id: 'lb-3',
+      mood: 'proud',
+      text: () => ({
+        en: 'Friendly reminder: obvious answers split points. Weird brains win crowns!',
+        es: 'Recordatorio: lo obvio divide puntos. ¡Las mentes raras ganan coronas!',
+        fr: 'Rappel amical : les évidences partagent les points. Les esprits bizarres gagnent !',
+        de: 'Kurze Erinnerung: Offensichtliches teilt Punkte. Schräge Köpfe holen Kronen!',
+      }),
+    },
+    {
+      id: 'lb-4',
+      mood: 'sleepy',
+      text: () => ({
+        en: '*tiny lavender stretch* Just warming up my giggles for your first Jinx...',
+        es: '*estiramiento lavanda* Calentando mis risitas para su primer choque...',
+        fr: '*petit étirement lavande* Je prépare mes fous rires pour votre premier doublon...',
+        de: '*kleines Lavendel-Strecken* Ich wärme schon mal mein Kichern für den ersten Jinx auf...',
+      }),
+    },
+  ],
   round_start: [
     {
       id: 'rs-1',
@@ -160,6 +242,60 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       }),
     },
   ],
+  gameplay_thinking: [
+    {
+      id: 'gt-1',
+      mood: 'curious',
+      text: () => ({
+        en: 'Hmm... what sneaky word are you cooking up over there?',
+        es: 'Mmm... ¿qué palabra astuta estás cocinando por ahí?',
+        fr: 'Hmm... quel mot rusé es-tu en train de mijoter ?',
+        de: 'Hmm... was für ein schlaues Wort kochst du da gerade aus?',
+      }),
+    },
+    {
+      id: 'gt-2',
+      mood: 'curious',
+      text: () => ({
+        en: 'Ooh, I can almost hear the gears turning! Think weirder than everyone else!',
+        es: '¡Uy, casi oigo girar esos engranajes! ¡Piensa más raro que los demás!',
+        fr: 'Oh, j’entends presque les rouages tourner ! Pense plus bizarre que les autres !',
+        de: 'Oh, ich hör förmlich die Zahnräder rattern! Denk schräger als die anderen!',
+      }),
+    },
+    {
+      id: 'gt-3',
+      mood: 'curious',
+      text: () => ({
+        en: 'Wait... are they copying your idea right now?! Quick, add an obscure backup!',
+        es: 'Espera... ¿estarán copiando tu idea?! ¡Rápido, agrega otra opción rara!',
+        fr: 'Attends... quelqu’un copie ton idée là ?! Vite, ajoute un mot obscur !',
+        de: 'Warte... tippt jemand gerade das Gleiche?! Schnell, noch ein Geheimwort!',
+      }),
+    },
+  ],
+  gameplay_streak: [
+    {
+      id: 'gs-1',
+      mood: 'proud',
+      text: (p) => ({
+        en: `${p.streakCount || 3} words locked in! Look at that trivia brain go!`,
+        es: `¡${p.streakCount || 3} palabras guardadas! ¡Qué velocidad mental!`,
+        fr: `${p.streakCount || 3} mots validés ! Quel cerveau en feu !`,
+        de: `${p.streakCount || 3} Wörter gesichert! Was für ein Turbo-Hirn!`,
+      }),
+    },
+    {
+      id: 'gs-2',
+      mood: 'excited',
+      text: () => ({
+        en: 'Ooh, on a roll! Surely nobody else thought of ALL of those... right?',
+        es: '¡En racha! Seguro nadie más pensó en TODAS esas... ¿verdad?',
+        fr: 'En pleine série ! Personne n’a pensé à TOUT ça... pas vrai ?',
+        de: 'Richtiger Lauf! Die hat bestimmt niemand ALLE erraten... oder?',
+      }),
+    },
+  ],
   timer_low: [
     {
       id: 'tl-1',
@@ -189,6 +325,38 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
         es: '¡Rápido! ¡Mi pequeño corazón lavanda no aguanta tanta tensión!',
         fr: 'Vite, vite ! Mon petit cœur lavande n’en peut plus !',
         de: 'Schnell! Mein kleines Lavendelherz hält diese Spannung kaum aus!',
+      }),
+    },
+  ],
+  round_ended: [
+    {
+      id: 're-1',
+      mood: 'proud',
+      text: () => ({
+        en: 'Phew! Time’s up—hands off the keyboard! Let’s see the damage...',
+        es: '¡Uf! ¡Se acabó el tiempo, manos arriba! Veamos qué pasó...',
+        fr: 'Ouf ! Temps écoulé, lâchez le clavier ! Voyons les dégâts...',
+        de: 'Puh! Zeit um – Hände weg von der Tastatur! Mal sehen, was passiert ist...',
+      }),
+    },
+    {
+      id: 're-2',
+      mood: 'idle',
+      text: () => ({
+        en: 'Whew! We survived that countdown! Now show me the weird answers!',
+        es: '¡Uf, sobrevivimos la cuenta regresiva! ¡Muéstrenme esas palabras raras!',
+        fr: 'Ouf, on a survécu au chrono ! Montrez-moi vos mots bizarres !',
+        de: 'Puh, den Countdown überlebt! Zeigt her eure schrägsten Antworten!',
+      }),
+    },
+    {
+      id: 're-3',
+      mood: 'sleepy',
+      text: () => ({
+        en: 'Phew... my heart is finally slowing down. Time for the big reveal!',
+        es: 'Uf... ya respiro tranquilo. ¡Llegó la hora de la verdad!',
+        fr: 'Ouf... mon cœur ralentit enfin. Place à la révélation !',
+        de: 'Puh... mein Puls beruhigt sich wieder. Zeit für die Auflösung!',
       }),
     },
   ],
@@ -243,6 +411,28 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
         es: `¡Sujeten mi pelusa! ¡Alguien sacó "${p.word}"! Qué jugada maestra.`,
         fr: `Tenez ma fourrure ! Quelqu’un a sorti « ${p.word} » ! Coup de maître.`,
         de: `Haltet meinen Flausch fest! Jemand hat echt „${p.word}“ ausgepackt!`,
+      }),
+    },
+  ],
+  reveal_calm: [
+    {
+      id: 'rc-1',
+      mood: 'proud',
+      text: () => ({
+        en: 'Phew! Zero Jinxes! Everyone actually stayed original this round!',
+        es: '¡Uf, cero choques! ¡Todos fueron originales esta ronda!',
+        fr: 'Ouf, zéro doublon ! Tout le monde a été original sur cette manche !',
+        de: 'Puh, kein einziger Jinx! Diesmal waren alle richtig originell!',
+      }),
+    },
+    {
+      id: 'rc-2',
+      mood: 'curious',
+      text: () => ({
+        en: 'Wait—not a single duplicate?! Who are you people and what happened to the chaos?',
+        es: 'Espera... ¿ninguna repetida?! ¿Qué pasó con el caos?',
+        fr: 'Attendez... aucun doublon ?! Mais où est passé le chaos ?',
+        de: 'Moment – keine einzige Dopplung?! Wo ist denn das Chaos hin?',
       }),
     },
   ],
