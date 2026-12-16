@@ -36,6 +36,8 @@ import {
 const MAX_PLAYERS = 20;
 const ROOM_TTL_SEC = 6 * 60 * 60; // 6 hours
 const PRESENCE_STALE_MS = 35_000;
+const INACTIVE_PRESENCE_CHECK_MS = 25_000;
+const ROOM_INACTIVE_MS = 45_000;
 const HOST_DISCONNECT_GRACE_MS = 30_000;
 const PUBLIC_ROOMS_KEY = 'oddsplit:rooms:public';
 const PLAYER_COLORS = [
@@ -387,6 +389,24 @@ async function broadcastSanitizedRoomState(
   await publishRoomEvent(room.code, 'room:state', sharedSnapshot);
 }
 
+async function deleteRoomCompletely(room: PersistedRoom): Promise<void> {
+  const kv = getKvClient();
+  const maxRounds = Math.max(room.settings.rounds, room.promptIds.length);
+  await Promise.all([
+    maxRounds > 0 ? clearRoundSubmissionKeys(room.code, maxRounds) : Promise.resolve(),
+    kv.del(roomKey(room.code)),
+    kv.srem(PUBLIC_ROOMS_KEY, room.code),
+  ]);
+}
+
+function getLatestRoomActivityAt(room: PersistedRoom): number {
+  let latest = Math.max(room.createdAt || 0, room.updatedAt || 0);
+  for (const p of room.players) {
+    if (p.lastSeenAt > latest) latest = p.lastSeenAt;
+  }
+  return latest;
+}
+
 export async function getPublicRooms(): Promise<PublicRoomListing[]> {
   const kv = getKvClient();
   const codes = await kv.smembers(PUBLIC_ROOMS_KEY);
@@ -398,26 +418,85 @@ export async function getPublicRooms(): Promise<PublicRoomListing[]> {
     room: fetched[idx] ?? null,
   }));
 
+  const now = Date.now();
   const staleCodes: string[] = [];
-  const listings: PublicRoomListing[] = [];
+  const inactiveRooms: PersistedRoom[] = [];
+  const candidates: { room: PersistedRoom; latestSeenAt: number }[] = [];
 
   for (const { code, room } of rooms) {
-    if (!room || room.settings.privacy !== 'public') {
+    if (!room) {
+      staleCodes.push(code);
+      continue;
+    }
+    if (room.players.length === 0) {
+      inactiveRooms.push(room);
+      continue;
+    }
+
+    const latestSeenAt = getLatestRoomActivityAt(room);
+    const connectedPlayers = room.players.filter((p) => p.connected);
+
+    if (connectedPlayers.length === 0 && now - latestSeenAt > INACTIVE_PRESENCE_CHECK_MS) {
+      inactiveRooms.push(room);
+      continue;
+    }
+
+    if (room.settings.privacy !== 'public') {
       staleCodes.push(code);
       continue;
     }
 
+    candidates.push({ room, latestSeenAt });
+  }
+
+  const presenceResults = await Promise.all(
+    candidates.map(async ({ room, latestSeenAt }) => {
+      if (now - latestSeenAt <= INACTIVE_PRESENCE_CHECK_MS) {
+        return { room, latestSeenAt, activePresenceIds: null as Set<string> | null };
+      }
+      const activePresenceIds = await getAblyChannelPresenceIds(room.code);
+      return { room, latestSeenAt, activePresenceIds };
+    })
+  );
+
+  const listings: PublicRoomListing[] = [];
+
+  for (const { room, latestSeenAt, activePresenceIds } of presenceResults) {
     const connectedPlayers = room.players.filter((p) => p.connected);
+
+    if (now - latestSeenAt > INACTIVE_PRESENCE_CHECK_MS) {
+      if (activePresenceIds !== null) {
+        if (activePresenceIds.size === 0) {
+          inactiveRooms.push(room);
+          continue;
+        }
+      } else if (now - latestSeenAt > ROOM_INACTIVE_MS) {
+        inactiveRooms.push(room);
+        continue;
+      }
+    }
+
     if (connectedPlayers.length === 0) continue;
     if (room.players.length >= MAX_PLAYERS) continue;
     if (room.phase !== 'LOBBY' && !room.settings.allowLateJoin) continue;
     if (room.phase === 'GAME_OVER') continue;
 
-    const host = room.players.find((p) => p.isHost) ?? connectedPlayers[0];
+    const activePlayers =
+      activePresenceIds !== null
+        ? connectedPlayers.filter(
+            (p) => activePresenceIds.has(p.id) || now - p.lastSeenAt <= PRESENCE_STALE_MS
+          )
+        : connectedPlayers;
+    const playerCount =
+      activePlayers.length > 0
+        ? activePlayers.length
+        : activePresenceIds?.size || connectedPlayers.length;
+
+    const host = room.players.find((p) => p.isHost) ?? activePlayers[0] ?? connectedPlayers[0];
     listings.push({
       code: room.code,
       hostName: host?.nickname ?? 'Host',
-      playerCount: connectedPlayers.length,
+      playerCount,
       maxPlayers: MAX_PLAYERS,
       phase: room.phase,
       packIds: room.settings.packIds,
@@ -426,9 +505,10 @@ export async function getPublicRooms(): Promise<PublicRoomListing[]> {
     });
   }
 
-  if (staleCodes.length > 0) {
-    await kv.srem(PUBLIC_ROOMS_KEY, ...staleCodes);
-  }
+  await Promise.all([
+    staleCodes.length > 0 ? kv.srem(PUBLIC_ROOMS_KEY, ...staleCodes) : Promise.resolve(0),
+    ...inactiveRooms.map((room) => deleteRoomCompletely(room)),
+  ]);
 
   return listings.sort((a, b) => b.playerCount - a.playerCount);
 }
@@ -653,6 +733,7 @@ export async function updateSettings(payload: {
 }): Promise<RoomStateSnapshot> {
   const room = await loadRoomOrThrow(payload.code);
   const host = requireHostByToken(room, payload.playerToken);
+  host.lastSeenAt = Date.now();
   room.settings = defaultSettings({ ...room.settings, ...(payload.settings || {}) });
   await saveRoom(room, true);
 
@@ -740,6 +821,7 @@ export async function startGame(payload: {
 }): Promise<RoomStateSnapshot> {
   const room = await loadRoomOrThrow(payload.code);
   const host = requireHostByToken(room, payload.playerToken);
+  host.lastSeenAt = Date.now();
   if (room.phase !== 'LOBBY') {
     throw new RoomServiceError('INVALID_PHASE', 'Game has already started.', 409);
   }
@@ -1118,6 +1200,7 @@ export async function nextRound(payload: {
 }): Promise<RoomStateSnapshot> {
   const room = await loadRoomOrThrow(payload.code);
   const host = requireHostByToken(room, payload.playerToken);
+  host.lastSeenAt = Date.now();
   if (room.phase !== 'REVEAL') {
     throw new RoomServiceError('INVALID_PHASE', 'Round is not in reveal phase.', 409);
   }
@@ -1135,6 +1218,7 @@ export async function playAgain(payload: {
 }): Promise<RoomStateSnapshot> {
   const room = await loadRoomOrThrow(payload.code);
   const host = requireHostByToken(room, payload.playerToken);
+  host.lastSeenAt = Date.now();
 
   await clearRoundSubmissionKeys(room.code, Math.max(room.settings.rounds, room.promptIds.length));
 
@@ -1152,7 +1236,7 @@ export async function playAgain(payload: {
     p.stats = emptyStats();
   }
 
-  await saveRoom(room);
+  await saveRoom(room, true);
   await broadcastSanitizedRoomState(room, {});
 
   return buildSnapshot(room, {}, host.id, []);
@@ -1179,9 +1263,7 @@ export async function leaveRoom(payload: {
   }
 
   if (room.players.length === 0) {
-    await clearRoundSubmissionKeys(room.code, Math.max(room.settings.rounds, room.promptIds.length));
-    await kv.del(roomKey(room.code));
-    await kv.srem(PUBLIC_ROOMS_KEY, room.code);
+    await deleteRoomCompletely(room);
     return { deleted: true };
   }
 

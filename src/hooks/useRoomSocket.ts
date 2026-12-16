@@ -679,7 +679,28 @@ export function useRoomSocket(): UseRoomSocketResult {
       // ignore
     }
 
+    const handlePageHide = () => {
+      const chan = channelRef.current;
+      if (chan) {
+        try {
+          void chan.presence.leave().catch(() => {});
+        } catch {
+          // ignore
+        }
+      }
+      const client = ablyRef.current;
+      if (client) {
+        try {
+          client.close();
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    window.addEventListener('pagehide', handlePageHide);
     return () => {
+      window.removeEventListener('pagehide', handlePageHide);
       disconnectAbly();
     };
   }, [disconnectAbly, joinRoom]);
