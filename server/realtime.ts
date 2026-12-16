@@ -1,4 +1,8 @@
-import Ably from 'ably';
+import {
+  createHttpClient,
+  type PubSubHttpClient,
+  type TokenRequest,
+} from '@ably/pubsub-server';
 import { isProductionRuntime, ServiceConfigError } from './kv.ts';
 
 export type RealtimePublisher = (
@@ -7,7 +11,7 @@ export type RealtimePublisher = (
   payload: unknown
 ) => Promise<void>;
 
-let cachedAblyRest: Ably.Rest | null = null;
+let cachedAblyHttp: PubSubHttpClient | null = null;
 let cachedApiKey = '';
 let customPublisher: RealtimePublisher | null = null;
 let warnedMissingAbly = false;
@@ -22,7 +26,7 @@ export function isAblyConfigured(): boolean {
   return Boolean(cleanAblyKey());
 }
 
-export function getAblyRest(): Ably.Rest {
+export function getAblyServerClient(): PubSubHttpClient {
   const key = cleanAblyKey();
   if (!key) {
     throw new ServiceConfigError(
@@ -31,11 +35,13 @@ export function getAblyRest(): Ably.Rest {
       503
     );
   }
-  if (!cachedAblyRest || cachedApiKey !== key) {
-    cachedAblyRest = new Ably.Rest({ key });
+  if (!cachedAblyHttp || cachedApiKey !== key) {
+    // @ably/pubsub-server createHttpClient identifies traffic as a trusted server
+    // via Ably-Agent, exempting server calls from MAU counting and clientId limits.
+    cachedAblyHttp = createHttpClient({ key });
     cachedApiKey = key;
   }
-  return cachedAblyRest;
+  return cachedAblyHttp;
 }
 
 export function roomChannelName(code: string): string {
@@ -69,7 +75,7 @@ export async function publishRoomEvent(
     return;
   }
 
-  const ably = getAblyRest();
+  const ably = getAblyServerClient();
   const channel = ably.channels.get(roomChannelName(roomCode));
   await channel.publish(eventName, payload);
 }
@@ -77,8 +83,8 @@ export async function publishRoomEvent(
 export async function createScopedAblyTokenRequest(
   roomCode: string,
   playerId: string
-): Promise<Ably.TokenRequest> {
-  const ably = getAblyRest();
+): Promise<TokenRequest> {
+  const ably = getAblyServerClient();
   const normalizedCode = roomCode.trim().toUpperCase();
   if (!/^[A-Z0-9]{4,8}$/.test(normalizedCode)) {
     throw new ServiceConfigError('INVALID_ROOM_CODE', 'Invalid room code.', 400);
@@ -100,7 +106,7 @@ export async function createScopedAblyTokenRequest(
 export async function getAblyChannelPresenceIds(roomCode: string): Promise<Set<string> | null> {
   if (!isAblyConfigured()) return null;
   try {
-    const ably = getAblyRest();
+    const ably = getAblyServerClient();
     const page = await ably.channels.get(roomChannelName(roomCode)).presence.get();
     const ids = new Set<string>();
     for (const member of page.items) {

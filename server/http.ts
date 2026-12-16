@@ -100,11 +100,37 @@ export function sendJson(res: ApiResponse, statusCode: number, data: unknown): v
   res.end(JSON.stringify(data));
 }
 
+function isAblyErrorInfo(
+  err: unknown
+): err is { name?: string; code: number; statusCode: number; message: string } {
+  if (!err || typeof err !== 'object') return false;
+  const candidate = err as Record<string, unknown>;
+  return (
+    typeof candidate.code === 'number' &&
+    typeof candidate.statusCode === 'number' &&
+    typeof candidate.message === 'string'
+  );
+}
+
 export function sendError(res: ApiResponse, err: unknown): void {
   if (err instanceof RoomServiceError || err instanceof ServiceConfigError) {
     sendJson(res, err.statusCode, {
       error: err.message,
       code: err.code,
+    });
+    return;
+  }
+  if (isAblyErrorInfo(err)) {
+    console.error('[OddSplit Ably API error]', {
+      code: err.code,
+      statusCode: err.statusCode,
+      message: err.message,
+    });
+    const status =
+      err.statusCode >= 400 && err.statusCode < 600 ? err.statusCode : 502;
+    sendJson(res, status, {
+      error: err.message,
+      code: `ABLY_${err.code}`,
     });
     return;
   }

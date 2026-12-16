@@ -70,11 +70,11 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
     setLoadError(null);
     try {
       const res = await fetch(apiUrl('/api/daily'));
+      const data = await parseJsonResponse<DailyChallengeInfo & { error?: string }>(res);
       if (!res.ok) {
-        setLoadError(`Unable to load Daily Challenge (HTTP ${res.status}).`);
+        setLoadError(data?.error || `Unable to load Daily Challenge (HTTP ${res.status}).`);
         return;
       }
-      const data = await parseJsonResponse<DailyChallengeInfo>(res);
       if (!data) {
         setLoadError('Daily Challenge endpoint did not return JSON.');
         return;
@@ -160,19 +160,24 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        const data = await parseJsonResponse<{
-          totalScore: number;
-          roundResults: DailyRoundResult[];
-          leaderboard: DailyLeaderboardEntry[];
-        }>(res);
-        if (data) {
-          setResults(data);
-          setInfo((prev) => (prev ? { ...prev, leaderboard: data.leaderboard } : prev));
-          setPhase('RESULTS');
-          soundFX.playDailyComplete();
-        }
+      const data = await parseJsonResponse<{
+        totalScore: number;
+        roundResults: DailyRoundResult[];
+        leaderboard: DailyLeaderboardEntry[];
+        error?: string;
+      }>(res);
+      if (res.ok && data) {
+        setResults(data);
+        setInfo((prev) => (prev ? { ...prev, leaderboard: data.leaderboard } : prev));
+        setPhase('RESULTS');
+        soundFX.playDailyComplete();
+      } else {
+        setLoadError(data?.error || `Unable to submit Daily Challenge (HTTP ${res.status}).`);
+        setPhase('INTRO');
       }
+    } catch {
+      setLoadError('Could not reach the game server to submit your Daily Challenge.');
+      setPhase('INTRO');
     } finally {
       submittingRef.current = false;
     }

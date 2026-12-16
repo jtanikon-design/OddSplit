@@ -120,6 +120,13 @@ function sanitizeNickname(raw: string): string {
   return clean || `Player ${Math.floor(100 + Math.random() * 899)}`;
 }
 
+function sanitizeClientId(raw: string | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!/^[a-zA-Z0-9_-]{8,64}$/.test(trimmed)) return null;
+  return trimmed;
+}
+
 function defaultSettings(partial?: Partial<RoomSettings>): RoomSettings {
   const validPacks = QUESTION_PACKS.map((p) => p.id);
   const packIds =
@@ -379,6 +386,7 @@ export async function findQuickPlayRoom(): Promise<PublicRoomListing | null> {
 export async function createRoom(payload: {
   nickname?: string;
   playerToken?: string;
+  clientId?: string;
   settings?: Partial<RoomSettings>;
 }): Promise<{
   code: string;
@@ -387,7 +395,7 @@ export async function createRoom(payload: {
   snapshot: RoomStateSnapshot;
 }> {
   const kv = getKvClient();
-  const playerId = crypto.randomUUID();
+  const playerId = sanitizeClientId(payload.clientId) || crypto.randomUUID();
   const token = (payload.playerToken || '').trim() || crypto.randomUUID();
   const now = Date.now();
 
@@ -455,6 +463,7 @@ export async function joinRoom(payload: {
   code?: string;
   nickname?: string;
   playerToken?: string;
+  clientId?: string;
 }): Promise<{
   code: string;
   playerToken: string;
@@ -507,7 +516,14 @@ export async function joinRoom(payload: {
     );
   }
 
-  const playerId = crypto.randomUUID();
+  const preferredClientId = sanitizeClientId(payload.clientId);
+  const collidesWithAnother =
+    preferredClientId !== null &&
+    room.players.some((p) => p.id === preferredClientId);
+  const playerId =
+    preferredClientId && !collidesWithAnother
+      ? preferredClientId
+      : crypto.randomUUID();
   const newToken = token || crypto.randomUUID();
   const color = PLAYER_COLORS[room.players.length % PLAYER_COLORS.length];
 

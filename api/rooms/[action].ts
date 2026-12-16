@@ -69,6 +69,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       code?: string;
       nickname?: string;
       playerToken?: string;
+      clientId?: string;
       settings?: Partial<RoomSettings>;
       targetPlayerId?: string;
       word?: string;
@@ -81,6 +82,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
         const result = await createRoom({
           nickname: body.nickname,
           playerToken: body.playerToken,
+          clientId: body.clientId,
           settings: body.settings,
         });
         sendJson(res, 200, result);
@@ -91,6 +93,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
           code: body.code,
           nickname: body.nickname,
           playerToken: body.playerToken,
+          clientId: body.clientId,
         });
         sendJson(res, 200, result);
         return;

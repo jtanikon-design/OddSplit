@@ -12,6 +12,8 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@ably/pubsub-device": "^3.4.0",
+    "@ably/pubsub-server": "^3.4.0",
     "@google/genai": "^2.4.0",
     "@react-three/fiber": "^9.8.2",
     "@tailwindcss/vite": "^4.3.3",
@@ -19,7 +21,6 @@
     "@types/ws": "^8.18.2",
     "@upstash/redis": "^1.41.1",
     "@vitejs/plugin-react": "^6.1.1",
-    "ably": "^2.30.0",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",

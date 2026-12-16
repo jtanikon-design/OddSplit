@@ -83,11 +83,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setLoadingRooms(true);
     try {
       const res = await fetch(apiUrl('/api/rooms/public'));
+      const data = await parseJsonResponse<{ rooms?: PublicRoomListing[]; error?: string }>(res);
       if (!res.ok) {
-        setRoomsError(`Server returned ${res.status} while loading public rooms.`);
+        setRoomsError(
+          data?.error || `Server returned ${res.status} while loading public rooms.`
+        );
         return;
       }
-      const data = await parseJsonResponse<{ rooms?: PublicRoomListing[] }>(res);
       if (!data) {
         setRoomsError('Public rooms endpoint did not return JSON.');
         return;
