@@ -133,6 +133,14 @@ export const UI_TEXT: Record<
     dailyEmptyBoard: string;
     roundScore: string;
     totalScore: string;
+    getReady: string;
+    goPrompt: string;
+    roundBannerSub: string;
+    timesUp: string;
+    tallyingAnswers: string;
+    revealingCue: string;
+    returnToLobby: string;
+    skipIntro: string;
   }
 > = {
   en: {
@@ -230,6 +238,14 @@ export const UI_TEXT: Record<
     dailyEmptyBoard: 'No scores recorded yet today. Set the benchmark!',
     roundScore: 'Round',
     totalScore: 'Total Score',
+    getReady: 'Get Ready!',
+    goPrompt: 'GO!',
+    roundBannerSub: 'Think rare. Keep it secret.',
+    timesUp: "Time's Up!",
+    tallyingAnswers: 'Locking in answers...',
+    revealingCue: 'Revealing Answers...',
+    returnToLobby: 'Return to Lobby',
+    skipIntro: 'Skip',
   },
   es: {
     navHowTo: 'Cómo Jugar',
@@ -326,6 +342,14 @@ export const UI_TEXT: Record<
     dailyEmptyBoard: 'Aún no hay puntuaciones hoy. ¡Sé el primero!',
     roundScore: 'Ronda',
     totalScore: 'Puntuación Total',
+    getReady: '¡Prepárate!',
+    goPrompt: '¡YA!',
+    roundBannerSub: 'Piensa raro. Guárdalo en secreto.',
+    timesUp: '¡Tiempo!',
+    tallyingAnswers: 'Cerrando respuestas...',
+    revealingCue: 'Revelando respuestas...',
+    returnToLobby: 'Volver a la Sala',
+    skipIntro: 'Saltar',
   },
   fr: {
     navHowTo: 'Règles',
@@ -422,6 +446,14 @@ export const UI_TEXT: Record<
     dailyEmptyBoard: 'Aucun score aujourd’hui. Soyez le premier !',
     roundScore: 'Manche',
     totalScore: 'Score Total',
+    getReady: 'Préparez-vous !',
+    goPrompt: 'PARTEZ !',
+    roundBannerSub: 'Pensez rare. Restez secret.',
+    timesUp: 'Temps écoulé !',
+    tallyingAnswers: 'Verrouillage des réponses...',
+    revealingCue: 'Révélation des réponses...',
+    returnToLobby: 'Retour au Salon',
+    skipIntro: 'Passer',
   },
   de: {
     navHowTo: 'Spielregeln',
@@ -518,5 +550,13 @@ export const UI_TEXT: Record<
     dailyEmptyBoard: 'Heute noch keine Einträge. Setze die Bestmarke!',
     roundScore: 'Runde',
     totalScore: 'Gesamtpunkte',
+    getReady: 'Mach dich bereit!',
+    goPrompt: 'LOS!',
+    roundBannerSub: 'Denk selten. Bleib geheim.',
+    timesUp: 'Zeit um!',
+    tallyingAnswers: 'Antworten werden ausgewertet...',
+    revealingCue: 'Auflösung läuft...',
+    returnToLobby: 'Zurück zur Lobby',
+    skipIntro: 'Überspringen',
   },
 };

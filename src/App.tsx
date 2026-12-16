@@ -18,6 +18,7 @@ import {
 } from './lib/mochiDialogue.ts';
 import { mochiVoice } from './lib/mochiVoice.ts';
 import { soundFX } from './lib/sound.ts';
+import { apiUrl, parseJsonResponse } from './lib/endpoints.ts';
 
 function readStoredString(key: string, fallback: string): string {
   try {
@@ -146,6 +147,7 @@ export default function App() {
   const lobbyCrowdTierRef = useRef<number>(0);
   const gameplayStreakRef = useRef<number>(0);
   const revealReactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoRematchRef = useRef<boolean>(false);
 
   const getCrowdTier = (count: number) => (count >= 10 ? 3 : count >= 6 ? 2 : count >= 3 ? 1 : 0);
 
@@ -158,6 +160,7 @@ export default function App() {
     };
 
     if (!room) {
+      autoRematchRef.current = false;
       if (prevRoomCodeRef.current !== null) {
         clearRevealTimer();
         prevRoomCodeRef.current = null;
@@ -309,7 +312,15 @@ export default function App() {
 
     prevPhaseRef.current = room.phase;
     prevRoundRef.current = room.currentRound;
-  }, [room, triggerMochi]);
+
+    if (autoRematchRef.current && room.phase === 'LOBBY') {
+      const hostMe = room.players.find((p) => p.id === room.myPlayerId && p.isHost);
+      autoRematchRef.current = false;
+      if (hostMe) {
+        startGame();
+      }
+    }
+  }, [room, triggerMochi, startGame]);
 
   // Clean up reveal timer on unmount
   useEffect(() => {
@@ -459,16 +470,16 @@ export default function App() {
   const handleQuickPlay = async () => {
     setShowDaily(false);
     try {
-      const res = await fetch('/api/rooms/quickplay', { method: 'POST' });
+      const res = await fetch(apiUrl('/api/rooms/quickplay'), { method: 'POST' });
       if (res.ok) {
-        const data = (await res.json()) as { action: 'join' | 'create'; code?: string };
-        if (data.action === 'join' && data.code) {
+        const data = await parseJsonResponse<{ action: 'join' | 'create'; code?: string }>(res);
+        if (data?.action === 'join' && data.code) {
           joinRoom(data.code, effectiveNickname);
           return;
         }
       }
     } catch {
-      // fallback to creating a public room
+      // fallback to creating a room via WebSocket
     }
     createRoom(effectiveNickname, { language, privacy: 'public' });
   };
@@ -481,12 +492,23 @@ export default function App() {
   };
 
   const handleLeave = () => {
+    autoRematchRef.current = false;
     setUrlRoomCode('');
     const url = new URL(window.location.href);
     url.searchParams.delete('room');
     window.history.replaceState({}, '', url.toString());
     leaveRoom();
   };
+
+  const handlePlayAgainRematch = useCallback(() => {
+    autoRematchRef.current = true;
+    playAgain();
+  }, [playAgain]);
+
+  const handleReturnToLobby = useCallback(() => {
+    autoRematchRef.current = false;
+    playAgain();
+  }, [playAgain]);
 
   const handleClickMochi = useCallback(() => {
     triggerMochi('clicked', {}, true);
@@ -608,7 +630,8 @@ export default function App() {
               room={room}
               language={language}
               mochi={mochiProps}
-              onPlayAgain={playAgain}
+              onPlayAgain={handlePlayAgainRematch}
+              onReturnToLobby={handleReturnToLobby}
               onLeaveRoom={handleLeave}
             />
           )

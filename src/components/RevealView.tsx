@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, Crown, Gem, Split, Sparkles } from 'lucide-react';
 import type { Language, RarityTier, RoomStateSnapshot } from '../../shared/types.ts';
 import { TIER_LABELS, UI_TEXT } from '../lib/i18n.ts';
 import { soundFX } from '../lib/sound.ts';
 import { MochiMascot, type MochiCompanionProps } from './mochi/MochiMascot.tsx';
+import { AnimatedNumber, ParticleBurst, prefersReducedMotion } from './TransitionEffects.tsx';
 
 interface RevealViewProps {
   room: RoomStateSnapshot;
@@ -31,10 +32,18 @@ export const RevealView: React.FC<RevealViewProps> = ({
   const me = room.players.find((p) => p.id === room.myPlayerId);
   const isHost = Boolean(me?.isHost);
   const promptLang = room.settings.language || language;
+  const [revealReady, setRevealReady] = useState(() => prefersReducedMotion());
 
   useEffect(() => {
     if (!reveal) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
+
+    if (prefersReducedMotion()) {
+      setRevealReady(true);
+    } else {
+      setRevealReady(false);
+      timers.push(setTimeout(() => setRevealReady(true), 360));
+    }
 
     soundFX.playReveal();
 
@@ -56,7 +65,7 @@ export const RevealView: React.FC<RevealViewProps> = ({
         setTimeout(() => {
           soundFX.playMatchingAnswers();
           soundFX.playJinxDetected();
-        }, 240)
+        }, 460)
       );
     }
 
@@ -64,13 +73,13 @@ export const RevealView: React.FC<RevealViewProps> = ({
       timers.push(
         setTimeout(() => {
           soundFX.playRareAnswer();
-        }, hasJinx ? 520 : 260)
+        }, hasJinx ? 700 : 420)
       );
     } else if (hasCrown) {
       timers.push(
         setTimeout(() => {
           soundFX.playCrown();
-        }, hasJinx ? 520 : 260)
+        }, hasJinx ? 700 : 420)
       );
     }
 
@@ -78,7 +87,7 @@ export const RevealView: React.FC<RevealViewProps> = ({
       timers.push(
         setTimeout(() => {
           soundFX.playRoundWin();
-        }, 760)
+        }, 900)
       );
     }
 
@@ -129,11 +138,23 @@ export const RevealView: React.FC<RevealViewProps> = ({
         {/* Submitted Answers Breakdown */}
         <section className="lg:col-span-7 space-y-4 order-2 lg:order-1">
           <div className="mochi-card rounded-[28px] p-6 space-y-4">
-            <h2 className="text-lg font-extrabold font-display text-[#24114A]">
-              All Submitted Answers ({reveal.answers.length})
-            </h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-extrabold font-display text-[#24114A]">
+                All Submitted Answers ({reveal.answers.length})
+              </h2>
+              {!revealReady && (
+                <span className="text-xs font-bold text-[#7C3AED] animate-pulse">
+                  {t.revealingCue}
+                </span>
+              )}
+            </div>
 
-            {reveal.answers.length === 0 ? (
+            {!revealReady ? (
+              <div className="py-8 flex flex-col items-center justify-center gap-2 text-center">
+                <Sparkles className="w-6 h-6 text-violet-500 animate-spin" />
+                <p className="text-sm font-bold text-[#4C2A85]">{t.revealingCue}</p>
+              </div>
+            ) : reveal.answers.length === 0 ? (
               <p className="text-sm text-[#5B388B]/75 py-4">
                 No valid answers were submitted this round.
               </p>
@@ -141,11 +162,13 @@ export const RevealView: React.FC<RevealViewProps> = ({
               <div className="divide-y divide-[#EFE7FF]">
                 {reveal.answers.map((ans, idx) => {
                   const mine = ans.playerIds.includes(room.myPlayerId);
+                  const staggerMs = Math.min(idx * 95, 665);
+                  const earned = ans.splitPoints + ans.apexBonus;
                   return (
                     <div
                       key={ans.canonical}
-                      style={{ animationDelay: `${Math.min(idx * 65, 500)}ms` }}
-                      className={`animate-card-enter py-3.5 px-3.5 -mx-3.5 rounded-2xl flex items-start justify-between gap-4 ${
+                      style={{ animationDelay: `${staggerMs}ms` }}
+                      className={`relative animate-reveal-item py-3.5 px-3.5 -mx-3.5 rounded-2xl flex items-start justify-between gap-4 ${
                         ans.isApexUnique
                           ? 'bg-[#FFF9DB]'
                           : ans.isJinxed
@@ -155,14 +178,14 @@ export const RevealView: React.FC<RevealViewProps> = ({
                               : ''
                       }`}
                     >
+                      {ans.isApexUnique && <ParticleBurst active variant="crown" />}
+
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-base font-extrabold text-[#24114A]">
                             {ans.displayWord}
                           </span>
-                          <span
-                            className={`text-xs font-bold ${TIER_TEXT_COLOR[ans.tier]}`}
-                          >
+                          <span className={`text-xs font-bold ${TIER_TEXT_COLOR[ans.tier]}`}>
                             · {TIER_LABELS[language][ans.tier]}
                           </span>
                           {ans.isApexUnique && (
@@ -175,7 +198,10 @@ export const RevealView: React.FC<RevealViewProps> = ({
 
                         <div className="text-xs text-[#4C2A85]/85 flex flex-wrap items-center gap-1.5">
                           {ans.isJinxed ? (
-                            <span className="inline-flex items-center gap-1 font-extrabold text-rose-600">
+                            <span
+                              style={{ animationDelay: `${staggerMs + 140}ms` }}
+                              className="animate-jinx-flash inline-flex items-center gap-1 font-extrabold text-rose-600"
+                            >
                               <Split className="w-3.5 h-3.5" />
                               <span>
                                 {ans.playerNames.length}x {t.jinxSplitLabel}
@@ -202,7 +228,12 @@ export const RevealView: React.FC<RevealViewProps> = ({
                                 : 'text-emerald-700'
                           }`}
                         >
-                          +{(ans.splitPoints + ans.apexBonus).toLocaleString()}
+                          <AnimatedNumber
+                            value={earned}
+                            prefix="+"
+                            durationMs={460}
+                            delayMs={staggerMs}
+                          />
                         </div>
                         <div className="text-xs font-mono text-[#5B388B]/75 tabular-nums">
                           {ans.isJinxed
@@ -220,8 +251,8 @@ export const RevealView: React.FC<RevealViewProps> = ({
           </div>
 
           {/* Missed Gems */}
-          {reveal.missedGems.length > 0 && (
-            <div className="mochi-card rounded-[28px] p-6 space-y-3">
+          {revealReady && reveal.missedGems.length > 0 && (
+            <div className="mochi-card animate-card-enter rounded-[28px] p-6 space-y-3">
               <h3 className="text-sm font-extrabold font-display text-[#24114A] flex items-center gap-2">
                 <Gem className="w-4 h-4 text-amber-500" />
                 <span>{t.missedGemsTitle}</span>
@@ -259,7 +290,8 @@ export const RevealView: React.FC<RevealViewProps> = ({
                 return (
                   <div
                     key={p.id}
-                    className="py-3 flex items-center justify-between gap-3"
+                    style={{ animationDelay: `${Math.min(idx * 75, 450)}ms` }}
+                    className="animate-reveal-item py-3 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="w-5 text-xs font-mono font-bold text-[#7C3AED] tabular-nums">
@@ -277,13 +309,13 @@ export const RevealView: React.FC<RevealViewProps> = ({
                           {p.id === room.myPlayerId ? ` (${t.youTag})` : ''}
                         </div>
                         <div className="text-xs font-mono font-semibold text-emerald-700 tabular-nums">
-                          +{roundPts.toLocaleString()} this round
+                          +<AnimatedNumber value={roundPts} durationMs={520} delayMs={180} /> this round
                         </div>
                       </div>
                     </div>
 
                     <div className="font-mono font-bold text-base text-[#24114A] tabular-nums shrink-0">
-                      {p.score.toLocaleString()}
+                      <AnimatedNumber value={p.score} durationMs={640} delayMs={180} />
                     </div>
                   </div>
                 );

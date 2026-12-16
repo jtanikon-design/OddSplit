@@ -17,6 +17,7 @@ import type {
   RarityTier,
 } from '../../shared/types.ts';
 import { TIER_LABELS, UI_TEXT } from '../lib/i18n.ts';
+import { apiUrl, parseJsonResponse } from '../lib/endpoints.ts';
 import { soundFX } from '../lib/sound.ts';
 
 interface DailyChallengeViewProps {
@@ -46,6 +47,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   const t = UI_TEXT[language];
   const [info, setInfo] = useState<DailyChallengeInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [phase, setPhase] = useState<'INTRO' | 'PLAYING' | 'RESULTS'>('INTRO');
   const [roundIndex, setRoundIndex] = useState(0);
   const [remainingMs, setRemainingMs] = useState(30000);
@@ -63,20 +65,30 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   const lowTriggeredRef = useRef<boolean>(false);
   const submittingRef = useRef(false);
 
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      try {
-        const res = await fetch('/api/daily');
-        if (res.ok) {
-          const data = (await res.json()) as DailyChallengeInfo;
-          setInfo(data);
-        }
-      } finally {
-        setLoading(false);
+  const loadDaily = async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetch(apiUrl('/api/daily'));
+      if (!res.ok) {
+        setLoadError(`Unable to load Daily Challenge (HTTP ${res.status}).`);
+        return;
       }
-    };
-    load();
+      const data = await parseJsonResponse<DailyChallengeInfo>(res);
+      if (!data) {
+        setLoadError('Daily Challenge endpoint did not return JSON.');
+        return;
+      }
+      setInfo(data);
+    } catch {
+      setLoadError('Could not reach the game server.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadDaily();
   }, []);
 
   const currentPrompt = info?.prompts[roundIndex] ?? null;
@@ -143,21 +155,23 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
           words: roundWordsRef.current[p.id] ?? [],
         })),
       };
-      const res = await fetch('/api/daily/submit', {
+      const res = await fetch(apiUrl('/api/daily/submit'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
       if (res.ok) {
-        const data = (await res.json()) as {
+        const data = await parseJsonResponse<{
           totalScore: number;
           roundResults: DailyRoundResult[];
           leaderboard: DailyLeaderboardEntry[];
-        };
-        setResults(data);
-        setInfo((prev) => (prev ? { ...prev, leaderboard: data.leaderboard } : prev));
-        setPhase('RESULTS');
-        soundFX.playDailyComplete();
+        }>(res);
+        if (data) {
+          setResults(data);
+          setInfo((prev) => (prev ? { ...prev, leaderboard: data.leaderboard } : prev));
+          setPhase('RESULTS');
+          soundFX.playDailyComplete();
+        }
       }
     } finally {
       submittingRef.current = false;
@@ -188,13 +202,13 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
     inputRef.current?.focus();
 
     try {
-      const res = await fetch('/api/daily/check', {
+      const res = await fetch(apiUrl('/api/daily/check'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ promptId: currentPrompt.id, word: raw }),
       });
-      const data = (await res.json()) as { ok: boolean; canonical?: string };
-      if (!data.ok || !data.canonical) {
+      const data = await parseJsonResponse<{ ok: boolean; canonical?: string }>(res);
+      if (!data || !data.ok || !data.canonical) {
         soundFX.playRejected();
         setFeedback({ ok: false, msg: `${t.invalidMsg} (${raw})` });
         return;
@@ -218,11 +232,39 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
     }
   };
 
-  if (loading || !info) {
+  if (loading) {
     return (
       <main className="max-w-4xl mx-auto px-4 py-12">
         <div className="mochi-card rounded-[28px] p-8 text-sm font-semibold text-[#4C2A85]">
           Loading Daily Challenge...
+        </div>
+      </main>
+    );
+  }
+
+  if (loadError || !info) {
+    return (
+      <main className="max-w-4xl mx-auto px-4 py-12">
+        <div className="mochi-card rounded-[28px] p-8 space-y-4">
+          <div className="text-sm font-bold text-rose-700">
+            {loadError || 'Unable to load Daily Challenge.'}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={loadDaily}
+              className="mochi-btn-primary px-5 py-2.5 text-xs font-bold rounded-2xl cursor-pointer"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="mochi-btn-soft px-5 py-2.5 text-xs font-bold rounded-2xl cursor-pointer"
+            >
+              {t.backHome}
+            </button>
+          </div>
         </div>
       </main>
     );

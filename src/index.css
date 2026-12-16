@@ -115,6 +115,78 @@
   100% { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes countdown-pop {
+  0% { opacity: 0; transform: scale(0.55); }
+  55% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes round-banner-in {
+  0% { opacity: 0; transform: translateY(16px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes question-enter {
+  0% { opacity: 0; transform: translateY(14px) scale(0.985); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes timer-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+
+@keyframes timer-urgent {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.075); }
+}
+
+@keyframes time-up-slam {
+  0% { opacity: 0; transform: scale(0.84) translateY(6px); }
+  65% { opacity: 1; transform: scale(1.04) translateY(0); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes reveal-item {
+  0% { opacity: 0; transform: translateY(12px) scale(0.985); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes jinx-flash {
+  0% { filter: brightness(1); transform: scale(0.985); }
+  40% { filter: brightness(1.04); transform: scale(1.015); }
+  100% { filter: brightness(1); transform: scale(1); }
+}
+
+@keyframes podium-rise {
+  0% { opacity: 0; transform: translateY(22px) scale(0.94); }
+  70% { opacity: 1; transform: translateY(-3px) scale(1.015); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes particle-burst {
+  0% { opacity: 0.95; transform: translate(0, 0) scale(0.5); }
+  70% { opacity: 0.85; }
+  100% { opacity: 0; transform: translate(var(--tx, 0px), var(--ty, -40px)) scale(1.15); }
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) rotate(0deg) scale(0.85);
+  }
+  12% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--cx, 12px), 175px, 0) rotate(var(--cr, 260deg)) scale(0.9);
+  }
+}
+
 .animate-shake {
   animation: shake-gentle 0.32s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -131,11 +203,70 @@
   animation: card-enter 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+.animate-countdown-pop {
+  animation: countdown-pop 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-round-banner {
+  animation: round-banner-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-question-enter {
+  animation: question-enter 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-timer-pulse {
+  animation: timer-pulse 1s ease-in-out infinite;
+}
+
+.animate-timer-urgent {
+  animation: timer-urgent 0.55s ease-in-out infinite;
+}
+
+.animate-time-up {
+  animation: time-up-slam 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-reveal-item {
+  opacity: 0;
+  animation: reveal-item 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-jinx-flash {
+  animation: jinx-flash 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-podium-rise {
+  opacity: 0;
+  animation: podium-rise 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-particle-burst {
+  animation: particle-burst 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-confetti-fall {
+  animation: confetti-fall var(--cd, 2.2s) cubic-bezier(0.22, 0.61, 0.36, 1) var(--cdelay, 0ms) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-shake,
   .animate-pop-in,
   .animate-float-slow,
-  .animate-card-enter {
-    animation: none;
+  .animate-card-enter,
+  .animate-countdown-pop,
+  .animate-round-banner,
+  .animate-question-enter,
+  .animate-timer-pulse,
+  .animate-timer-urgent,
+  .animate-time-up,
+  .animate-reveal-item,
+  .animate-jinx-flash,
+  .animate-podium-rise,
+  .animate-particle-burst,
+  .animate-confetti-fall {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }

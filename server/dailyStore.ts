@@ -1,5 +1,3 @@
-import fs from 'fs';
-import path from 'path';
 import {
   getApexBonus,
   getTierPoints,
@@ -12,45 +10,33 @@ import type {
   DailyLeaderboardEntry,
   RarityTier,
 } from '../shared/types.ts';
+import { getKvClient } from './kv.ts';
 
-interface DailyDataFile {
-  byDate: Record<string, DailyLeaderboardEntry[]>;
+const DAILY_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
+
+function dailyKey(dateKey: string): string {
+  return `oddsplit:daily:${dateKey}`;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DATA_FILE = path.join(DATA_DIR, 'daily-challenge.json');
-
-function loadDailyData(): DailyDataFile {
-  try {
-    if (fs.existsSync(DATA_FILE)) {
-      const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-      const parsed = JSON.parse(raw) as DailyDataFile;
-      if (parsed && typeof parsed.byDate === 'object') {
-        return parsed;
-      }
-    }
-  } catch {
-    // Fall back to empty store if file is unreadable
-  }
-  return { byDate: {} };
+async function loadDailyLeaderboard(dateKey: string): Promise<DailyLeaderboardEntry[]> {
+  const kv = getKvClient();
+  const list = await kv.get<DailyLeaderboardEntry[]>(dailyKey(dateKey));
+  return Array.isArray(list) ? list : [];
 }
 
-function saveDailyData(data: DailyDataFile): void {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), 'utf-8');
-  } catch {
-    // Ignore write failure in read-only edge cases
-  }
+async function saveDailyLeaderboard(
+  dateKey: string,
+  entries: DailyLeaderboardEntry[]
+): Promise<void> {
+  const kv = getKvClient();
+  await kv.set(dailyKey(dateKey), entries, { ex: DAILY_TTL_SEC });
 }
 
-export function getDailyChallengeInfo(): DailyChallengeInfo {
+export async function getDailyChallengeInfo(): Promise<DailyChallengeInfo> {
   const dateKey = getDailyDateKey();
   const prompts = getDailyPrompts(dateKey).map(toPublicPromptInfo);
-  const store = loadDailyData();
-  const leaderboard = [...(store.byDate[dateKey] ?? [])]
+  const stored = await loadDailyLeaderboard(dateKey);
+  const leaderboard = [...stored]
     .sort((a, b) => b.score - a.score)
     .slice(0, 25);
 
@@ -82,18 +68,17 @@ export interface DailyRoundResult {
   missedGems: { word: string; tier: RarityTier; basePoints: number }[];
 }
 
-export function evaluateAndSaveDailyChallenge(
+export async function evaluateAndSaveDailyChallenge(
   nickname: string,
   rounds: DailyRoundSubmission[]
-): {
+): Promise<{
   dateKey: string;
   totalScore: number;
   roundResults: DailyRoundResult[];
   leaderboard: DailyLeaderboardEntry[];
-} {
+}> {
   const dateKey = getDailyDateKey();
   const dailyPrompts = getDailyPrompts(dateKey);
-  const promptById = new Map(dailyPrompts.map((p) => [p.id, p]));
 
   let totalScore = 0;
   let uniqueCount = 0;
@@ -108,6 +93,7 @@ export function evaluateAndSaveDailyChallenge(
     const matchedEntries: { canonical: string; tier: RarityTier; points: number }[] = [];
 
     for (const raw of submitted.slice(0, 30)) {
+      if (typeof raw !== 'string') continue;
       const entry = matchAnswer(raw, lookup);
       if (entry && !seen.has(entry.canonical)) {
         seen.add(entry.canonical);
@@ -169,25 +155,28 @@ export function evaluateAndSaveDailyChallenge(
     });
   }
 
-  const cleanNick = nickname.trim().slice(0, 20) || 'Player';
-  const store = loadDailyData();
-  const list = store.byDate[dateKey] ?? [];
-  list.push({
-    nickname: cleanNick,
-    score: totalScore,
-    uniqueCount,
-    bestWord,
-    bestWordPoints,
-    completedAt: Date.now(),
-  });
-  list.sort((a, b) => b.score - a.score);
-  store.byDate[dateKey] = list.slice(0, 50);
-  saveDailyData(store);
+  const cleanNick = nickname.replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
+  const existing = await loadDailyLeaderboard(dateKey);
+  const nextList = [
+    ...existing,
+    {
+      nickname: cleanNick,
+      score: totalScore,
+      uniqueCount,
+      bestWord,
+      bestWordPoints,
+      completedAt: Date.now(),
+    },
+  ]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 50);
+
+  await saveDailyLeaderboard(dateKey, nextList);
 
   return {
     dateKey,
     totalScore,
     roundResults,
-    leaderboard: store.byDate[dateKey].slice(0, 25),
+    leaderboard: nextList.slice(0, 25),
   };
 }

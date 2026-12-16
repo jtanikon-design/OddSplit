@@ -14,6 +14,7 @@ import {
 import { ALL_PROMPTS, QUESTION_PACKS } from '../../shared/questions.ts';
 import type { Language, PublicRoomListing } from '../../shared/types.ts';
 import { LANGUAGE_LABELS, UI_TEXT } from '../lib/i18n.ts';
+import { apiUrl, parseJsonResponse } from '../lib/endpoints.ts';
 import { soundFX } from '../lib/sound.ts';
 import { MochiMascot, type MochiCompanionProps } from './mochi/MochiMascot.tsx';
 
@@ -71,6 +72,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [joinCode, setJoinCode] = useState(initialRoomCode);
   const [publicRooms, setPublicRooms] = useState<PublicRoomListing[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
+  const [roomsError, setRoomsError] = useState<string | null>(null);
   const [failedPacks, setFailedPacks] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -80,13 +82,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const fetchPublicRooms = async () => {
     setLoadingRooms(true);
     try {
-      const res = await fetch('/api/rooms/public');
-      if (res.ok) {
-        const data = (await res.json()) as { rooms: PublicRoomListing[] };
-        setPublicRooms(data.rooms ?? []);
+      const res = await fetch(apiUrl('/api/rooms/public'));
+      if (!res.ok) {
+        setRoomsError(`Server returned ${res.status} while loading public rooms.`);
+        return;
       }
+      const data = await parseJsonResponse<{ rooms?: PublicRoomListing[] }>(res);
+      if (!data) {
+        setRoomsError('Public rooms endpoint did not return JSON.');
+        return;
+      }
+      setRoomsError(null);
+      setPublicRooms(data.rooms ?? []);
     } catch {
-      // ignore network fetch errors
+      setRoomsError('Could not reach the game server to load public rooms.');
     } finally {
       setLoadingRooms(false);
     }
@@ -494,7 +503,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </button>
         </div>
 
-        {publicRooms.length === 0 ? (
+        {roomsError ? (
+          <div className="mochi-card rounded-3xl p-6 text-sm font-semibold text-rose-700 bg-[#FFF1F5] border-rose-200">
+            {roomsError}
+          </div>
+        ) : publicRooms.length === 0 ? (
           <div className="mochi-card rounded-3xl p-6 text-sm font-medium text-[#4C2A85]/80">
             {t.openRoomsEmpty}
           </div>
