@@ -22,10 +22,12 @@ import {
   SCORING_PRESET_LABELS,
   UI_TEXT,
 } from '../lib/i18n.ts';
+import { MochiMascot, type MochiCompanionProps } from './mochi/MochiMascot.tsx';
 
 interface LobbyViewProps {
   room: RoomStateSnapshot;
   language: Language;
+  mochi: MochiCompanionProps;
   onUpdateSettings: (partial: Partial<RoomSettings>) => void;
   onKickPlayer: (playerId: string) => void;
   onStartGame: () => void;
@@ -34,6 +36,7 @@ interface LobbyViewProps {
 export const LobbyView: React.FC<LobbyViewProps> = ({
   room,
   language,
+  mochi,
   onUpdateSettings,
   onKickPlayer,
   onStartGame,
@@ -78,7 +81,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   };
 
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 pb-32 sm:pb-12 space-y-6 animate-card-enter">
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 pb-12 space-y-6 animate-card-enter">
       {/* Top Room Banner */}
       <section className="bg-gradient-to-r from-[#EDE9FE] via-white to-[#FCE7F3]/70 border border-violet-200 rounded-3xl p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-sm">
         <div className="space-y-1.5">
@@ -128,19 +131,24 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Players List */}
-        <section className="lg:col-span-5 bg-white/95 border border-violet-200/80 rounded-3xl p-6 space-y-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-extrabold font-display text-[#1E103C] flex items-center gap-2">
-              <Users className="w-4 h-4 text-violet-600" />
-              <span>{t.playersLabel}</span>
-            </h2>
-            <span className="text-xs font-mono font-bold text-violet-700 tabular-nums">
-              {room.players.length} / 20
-            </span>
+        {/* Players Area with Mochi perched naturally beside/above the player roster */}
+        <div className="lg:col-span-5 space-y-3">
+          <div className="flex justify-center">
+            <MochiMascot placement="lobby" {...mochi} />
           </div>
 
-          <div className="divide-y divide-violet-100">
+          <section className="bg-white/95 border border-violet-200/80 rounded-3xl p-6 space-y-4 shadow-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold font-display text-[#1E103C] flex items-center gap-2">
+                <Users className="w-4 h-4 text-violet-600" />
+                <span>{t.playersLabel}</span>
+              </h2>
+              <span className="text-xs font-mono font-bold text-violet-700 tabular-nums">
+                {room.players.length} / 20
+              </span>
+            </div>
+
+            <div className="divide-y divide-violet-100">
             {room.players.map((p) => (
               <div
                 key={p.id}
@@ -194,8 +202,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 )}
               </div>
             ))}
-          </div>
-        </section>
+            </div>
+          </section>
+        </div>
 
         {/* Room Settings Panel */}
         <section className="lg:col-span-7 bg-white/95 border border-violet-200/80 rounded-3xl p-6 space-y-6 shadow-xs">

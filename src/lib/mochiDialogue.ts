@@ -12,6 +12,7 @@ export type MochiMood =
 
 export type MochiEventType =
   | 'home_greet'
+  | 'play_hover'
   | 'player_joined'
   | 'round_start'
   | 'timer_low'
@@ -52,10 +53,10 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       id: 'hg-2',
       mood: 'idle',
       text: () => ({
-        en: 'I am Mochi. I judge obvious answers and cheer for chaotic vocabulary.',
-        es: 'Soy Mochi. Juzgo respuestas obvias y aplaudo el vocabulario caótico.',
-        fr: 'Je suis Mochi. Je juge les réponses évidentes et j’adore le chaos.',
-        de: 'Ich bin Mochi. Ich verurteile langweilige Wörter und feiere Chaos.',
+        en: 'Welcome to OddSplit! Let’s see what those brains can do.',
+        es: '¡Bienvenidos a OddSplit! Veamos qué saben hacer esas mentes.',
+        fr: 'Bienvenue sur OddSplit ! Voyons ce que vos cerveaux ont dans le ventre.',
+        de: 'Willkommen bei OddSplit! Zeigt mal, was in euren Köpfen steckt.',
       }),
     },
     {
@@ -69,15 +70,37 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       }),
     },
   ],
+  play_hover: [
+    {
+      id: 'ph-1',
+      mood: 'excited',
+      text: () => ({
+        en: 'Ooh, rounding up the crew? Let’s wreck some friendships!',
+        es: '¿Reuniendo al grupo? ¡Hora de poner a prueba esas mentes!',
+        fr: 'Oh, on rassemble l’équipe ? Allons tester ces amitiés !',
+        de: 'Oho, wird die Truppe zusammengetrommelt? Auf geht’s!',
+      }),
+    },
+    {
+      id: 'ph-2',
+      mood: 'welcome',
+      text: () => ({
+        en: 'Yes! Start a room—I promise I’ll only laugh a little when you Jinx.',
+        es: '¡Sí! Crea una sala, prometo reírme solo un poquito cuando coincidan.',
+        fr: 'Oui ! Crée un salon, je promets de ne rire qu’un peu aux doublons.',
+        de: 'Ja! Mach einen Raum auf – ich lache auch nur kurz bei Dopplungen.',
+      }),
+    },
+  ],
   player_joined: [
     {
       id: 'pj-1',
       mood: 'welcome',
       text: (p) => ({
-        en: `Welcome, ${p.playerName || 'challenger'}! Try not to share a brain cell with the host.`,
-        es: `¡Bienvenido, ${p.playerName || 'retador'}! Intenta no pensar igual que el anfitrión.`,
-        fr: `Bienvenue ${p.playerName || 'l’ami'} ! Essaie de ne pas copier le voisin.`,
-        de: `Willkommen, ${p.playerName || 'Gast'}! Versuch bloß, anders zu denken als der Rest.`,
+        en: `Oho! Another victim! Welcome, ${p.playerName || 'challenger'}!`,
+        es: `¡Ojo, otra víctima! ¡Bienvenido, ${p.playerName || 'retador'}!`,
+        fr: `Ohé, une autre victime ! Bienvenue ${p.playerName || 'l’ami'} !`,
+        de: `Oho! Noch ein Opfer! Willkommen, ${p.playerName || 'Gast'}!`,
       }),
     },
     {
@@ -106,10 +129,10 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       id: 'rs-1',
       mood: 'excited',
       text: () => ({
-        en: 'Clock is ticking! Type fast, stay sneaky, dodge the obvious!',
-        es: '¡Corre el reloj! ¡Escribe rápido y esquiva lo obvio!',
-        fr: 'Le chrono tourne ! Tapez vite et évitez les évidences !',
-        de: 'Die Uhr läuft! Tipp schnell und meide die offensichtlichen Begriffe!',
+        en: 'Let’s see what those brains can do. Dodge the obvious!',
+        es: '¡Veamos qué hacen esas mentes! ¡Esquiva lo obvio!',
+        fr: 'Voyons ce que vos cerveaux valent ! Évitez les évidences !',
+        de: 'Zeigt, was eure Gehirne draufhaben! Meidet das Offensichtliche!',
       }),
     },
     {
@@ -138,6 +161,16 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       id: 'tl-1',
       mood: 'nervous',
       text: () => ({
+        en: 'HELLO?! TIME IS RUNNING OUT!',
+        es: '¡¿HOLA?! ¡SE ACABA EL TIEMPO!',
+        fr: 'ALLÔ ?! LE TEMPS PRESSE !',
+        de: 'HALLO?! DIE ZEIT LÄUFT AB!',
+      }),
+    },
+    {
+      id: 'tl-2',
+      mood: 'nervous',
+      text: () => ({
         en: 'FIVE SECONDS! Type literally anything before the bell rings!',
         es: '¡CINCO SEGUNDOS! ¡Escribe lo que sea antes de que suene!',
         fr: 'CINQ SECONDES ! Tapez n’importe quoi avant le gong !',
@@ -145,7 +178,7 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       }),
     },
     {
-      id: 'tl-2',
+      id: 'tl-3',
       mood: 'nervous',
       text: () => ({
         en: 'Hurry, hurry! My tiny lavender heart can’t take this suspense!',
@@ -160,10 +193,10 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       id: 'jd-1',
       mood: 'laughing',
       text: (p) => ({
-        en: `Bahaha! ${p.splitCount || 2} of you wrote "${p.word}"! Split those points in half!`,
-        es: `¡Jajaja! ¡${p.splitCount || 2} escribieron "${p.word}"! ¡A dividir los puntos!`,
-        fr: `Hahaha ! ${p.splitCount || 2} joueurs ont mis « ${p.word} » ! On partage !`,
-        de: `Hahaha! ${p.splitCount || 2} Leute hatten „${p.word}“! Punkte halbiert!`,
+        en: `STOP COPYING EACH OTHER! ${p.splitCount || 2} of you wrote "${p.word}"!`,
+        es: `¡DEJEN DE COPIARSE! ¡${p.splitCount || 2} escribieron "${p.word}"!`,
+        fr: `ARRÊTEZ DE VOUS COPIER ! ${p.splitCount || 2} ont mis « ${p.word} » !`,
+        de: `HÖRT AUF ABZUSCHREIBEN! ${p.splitCount || 2} Leute hatten „${p.word}“!`,
       }),
     },
     {
@@ -180,10 +213,10 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       id: 'jd-3',
       mood: 'laughing',
       text: (p) => ({
-        en: `Oops! "${p.word}" got cloned ${p.splitCount || 2} times. Classic hive-mind moment.`,
-        es: `¡Ups! "${p.word}" se repitió ${p.splitCount || 2} veces. Clásico momento colmena.`,
-        fr: `Oups ! « ${p.word} » copié ${p.splitCount || 2} fois. Effet mouton garanti.`,
-        de: `Ups! „${p.word}“ wurde ${p.splitCount || 2}-mal getippt. Klassischer Schwarm-Moment.`,
+        en: `Bahaha! "${p.word}" got cloned ${p.splitCount || 2} times. Classic hive-mind moment.`,
+        es: `¡Jajaja! "${p.word}" se repitió ${p.splitCount || 2} veces. Clásico momento colmena.`,
+        fr: `Hahaha ! « ${p.word} » copié ${p.splitCount || 2} fois. Effet mouton garanti.`,
+        de: `Hahaha! „${p.word}“ wurde ${p.splitCount || 2}-mal getippt. Klassischer Schwarm-Moment.`,
       }),
     },
   ],
@@ -192,10 +225,10 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       id: 'ra-1',
       mood: 'shocked',
       text: (p) => ({
-        en: `WAIT WHAT?! "${p.word}" for ${p.points?.toLocaleString() || 'huge'} pts?! Who even knows that?!`,
-        es: `¡¿QUÉ?! ¡¿"${p.word}" por ${p.points?.toLocaleString() || 'muchos'} pts?! ¡Increíble!`,
-        fr: `QUOI ?! « ${p.word} » pour ${p.points?.toLocaleString() || 'énorme'} pts ?! Incroyable !`,
-        de: `WAS?! „${p.word}“ für ${p.points?.toLocaleString() || 'mega'} Punkte?! Wer weiß sowas?!`,
+        en: `WAIT... HOW DID YOU KNOW "${p.word}"?! Worth ${p.points?.toLocaleString() || 'huge'} pts!`,
+        es: `ESPERA... ¡¿CÓMO SABÍAS "${p.word}"?! ¡${p.points?.toLocaleString() || 'Muchos'} pts!`,
+        fr: `ATTENDS... COMMENT TU CONNAIS « ${p.word} » ?! ${p.points?.toLocaleString() || 'Énorme'} pts !`,
+        de: `WARTE... WOHER KENNST DU „${p.word}“?! ${p.points?.toLocaleString() || 'Mega'} Pkt!`,
       }),
     },
     {
@@ -214,10 +247,10 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       id: 'wa-1',
       mood: 'celebration',
       text: (p) => ({
-        en: `ALL HAIL ${p.winnerName || 'THE CHAMPION'}! Unstoppable, unjinxable, legendary!`,
-        es: `¡SALVE ${p.winnerName || 'EL CAMPEÓN'}! ¡Imparable y legendario!`,
-        fr: `VIVE ${p.winnerName || 'LE CHAMPION'} ! Imbattable et légendaire !`,
-        de: `HOCH LEBE ${p.winnerName || 'DER CHAMPION'}! Unschlagbar und legendär!`,
+        en: `I KNEW YOU HAD IT IN YOU, ${p.winnerName || 'CHAMP'}! Unstoppable!`,
+        es: `¡SABÍA QUE PODÍAS, ${p.winnerName || 'CAMPEÓN'}! ¡Imparable!`,
+        fr: `JE SAVAIS QUE TU L’AVAIS EN TOI, ${p.winnerName || 'CHAMPION'} !`,
+        de: `ICH WUSSTE, DU HAST ES DRAUF, ${p.winnerName || 'CHAMP'}! Unschlagbar!`,
       }),
     },
     {
@@ -236,10 +269,20 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
       id: 'wacc-1',
       mood: 'excited',
       text: (p) => ({
-        en: `Ooh, "${p.word}" is locked in! Keep ’em coming!`,
-        es: `¡"${p.word}" guardada! ¡Sigue así!`,
-        fr: `« ${p.word} » enregistré ! Continue !`,
-        de: `Oha, „${p.word}“ ist gesichert! Weiter so!`,
+        en: `Ooh, "${p.word}" is sneaky! Keep ’em coming!`,
+        es: `¡"${p.word}" es muy astuta! ¡Sigue así!`,
+        fr: `« ${p.word} », bien joué ! Continue !`,
+        de: `Oha, „${p.word}“ ist gerissen! Weiter so!`,
+      }),
+    },
+    {
+      id: 'wacc-2',
+      mood: 'welcome',
+      text: (p) => ({
+        en: `Locked "${p.word}"! Now think even weirder!`,
+        es: `¡"${p.word}" guardada! ¡Ahora piensa más raro!`,
+        fr: `« ${p.word} » validé ! Vise encore plus rare !`,
+        de: `„${p.word}“ gesichert! Jetzt noch seltener denken!`,
       }),
     },
   ],
@@ -294,16 +337,6 @@ const DIALOGUE_BANK: Record<MochiEventType, DialogueEntry[]> = {
         es: '¡Ey, espacio personal! Soy 98% pelusa traviesa.',
         fr: 'Oulah, espace personnel ! Je suis à 98% fait de malice.',
         de: 'Whoa, Sicherheitsabstand! Ich bestehe zu 98 % aus Schabernack.',
-      }),
-    },
-    {
-      id: 'cl-5',
-      mood: 'welcome',
-      text: () => ({
-        en: 'You can drag me out of the way anytime. I’m aerodynamic!',
-        es: 'Puedes arrastrarme a otro lado cuando quieras. ¡Soy aerodinámico!',
-        fr: 'Tu peux me déplacer n’importe où. Je suis aérodynamique !',
-        de: 'Du kannst mich jederzeit verschieben. Ich bin aerodynamisch!',
       }),
     },
   ],

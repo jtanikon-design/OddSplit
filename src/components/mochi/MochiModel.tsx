@@ -550,10 +550,10 @@ export const MochiModel: React.FC<MochiModelProps> = ({
     }
 
     if (shadowRef.current) {
-      const heightFactor = Math.max(0.65, 1.0 - root.position.y * 0.7);
-      _vec3.set(heightFactor * 1.15, heightFactor * 0.85, 1);
+      const heightFactor = Math.max(0.62, 1.0 - root.position.y * 0.65);
+      _vec3.set(heightFactor * 1.08, heightFactor * 0.78, 1);
       shadowRef.current.scale.copy(_vec3);
-      materials.shadowMat.opacity = heightFactor * 0.72;
+      materials.shadowMat.opacity = heightFactor * 0.48;
     }
   });
 

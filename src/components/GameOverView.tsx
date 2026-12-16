@@ -2,10 +2,12 @@ import React from 'react';
 import { Award, Crown, RotateCcw, Split, Sparkles, Trophy } from 'lucide-react';
 import type { Language, RoomStateSnapshot } from '../../shared/types.ts';
 import { UI_TEXT } from '../lib/i18n.ts';
+import { MochiMascot, type MochiCompanionProps } from './mochi/MochiMascot.tsx';
 
 interface GameOverViewProps {
   room: RoomStateSnapshot;
   language: Language;
+  mochi: MochiCompanionProps;
   onPlayAgain: () => void;
   onLeaveRoom: () => void;
 }
@@ -13,6 +15,7 @@ interface GameOverViewProps {
 export const GameOverView: React.FC<GameOverViewProps> = ({
   room,
   language,
+  mochi,
   onPlayAgain,
   onLeaveRoom,
 }) => {
@@ -30,7 +33,7 @@ export const GameOverView: React.FC<GameOverViewProps> = ({
   )[0];
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10 pb-32 sm:pb-12 space-y-8 animate-card-enter">
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 pb-12 space-y-8 animate-card-enter">
       <section className="bg-gradient-to-r from-[#EDE9FE] via-white to-[#FEF3C7]/70 border border-violet-200 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
         <div className="space-y-1">
           <div className="text-xs font-bold text-violet-700">
@@ -62,53 +65,59 @@ export const GameOverView: React.FC<GameOverViewProps> = ({
         </div>
       </section>
 
-      {/* Top Three Podium */}
+      {/* Top Three Podium + Celebratory 3D Mochi beside the Champion */}
       {topThree.length > 0 && (
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          {topThree.map((p, idx) => (
-            <div
-              key={p.id}
-              className={`rounded-3xl p-6 flex flex-col justify-between gap-4 transition-transform hover:-translate-y-1 ${
-                idx === 0
-                  ? 'bg-gradient-to-b from-[#FEF9C3] via-white to-[#FCE7F3]/50 border-2 border-amber-400 shadow-md'
-                  : 'bg-white/95 border border-violet-200 shadow-xs'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span
-                  className={`text-xs font-mono font-extrabold ${
-                    idx === 0 ? 'text-amber-700' : 'text-violet-600'
-                  }`}
-                >
-                  #{idx + 1} {idx === 0 ? '· Champion' : ''}
-                </span>
-                {idx === 0 ? (
-                  <Trophy className="w-6 h-6 text-amber-500" />
-                ) : (
-                  <Award className="w-5 h-5 text-violet-400" />
-                )}
-              </div>
-              <div className="flex items-center gap-3">
-                <div
-                  className="w-12 h-12 rounded-2xl text-white font-display font-extrabold text-base flex items-center justify-center shrink-0 shadow-xs"
-                  style={{ backgroundColor: p.color }}
-                >
-                  {p.nickname.slice(0, 2).toUpperCase()}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {topThree.map((p, idx) => (
+              <div
+                key={p.id}
+                className={`rounded-3xl p-5 flex flex-col justify-between gap-4 transition-transform hover:-translate-y-1 ${
+                  idx === 0
+                    ? 'bg-gradient-to-b from-[#FEF9C3] via-white to-[#FCE7F3]/50 border-2 border-amber-400 shadow-md'
+                    : 'bg-white/95 border border-violet-200 shadow-xs'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span
+                    className={`text-xs font-mono font-extrabold ${
+                      idx === 0 ? 'text-amber-700' : 'text-violet-600'
+                    }`}
+                  >
+                    #{idx + 1} {idx === 0 ? '· Champion' : ''}
+                  </span>
+                  {idx === 0 ? (
+                    <Trophy className="w-6 h-6 text-amber-500" />
+                  ) : (
+                    <Award className="w-5 h-5 text-violet-400" />
+                  )}
                 </div>
-                <div className="min-w-0">
-                  <div className="font-extrabold text-lg font-display text-[#1E103C] truncate">
-                    {p.nickname}
+                <div className="flex items-center gap-3">
+                  <div
+                    className="w-11 h-11 rounded-2xl text-white font-display font-extrabold text-sm flex items-center justify-center shrink-0 shadow-xs"
+                    style={{ backgroundColor: p.color }}
+                  >
+                    {p.nickname.slice(0, 2).toUpperCase()}
                   </div>
-                  <div className="text-xs font-semibold text-[#4C1D95]/75 tabular-nums">
-                    {p.stats.uniqueCount} unique · {p.stats.crownCount} crown
+                  <div className="min-w-0">
+                    <div className="font-extrabold text-base font-display text-[#1E103C] truncate">
+                      {p.nickname}
+                    </div>
+                    <div className="text-xs font-semibold text-[#4C1D95]/75 tabular-nums">
+                      {p.stats.uniqueCount} unique · {p.stats.crownCount} crown
+                    </div>
                   </div>
                 </div>
+                <div className="text-xl font-mono font-extrabold text-[#2E1065] tabular-nums">
+                  {p.score.toLocaleString()} pts
+                </div>
               </div>
-              <div className="text-2xl font-mono font-extrabold text-[#2E1065] tabular-nums">
-                {p.score.toLocaleString()} pts
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
+
+          <aside className="lg:col-span-4 flex items-center justify-center">
+            <MochiMascot placement="podium" {...mochi} />
+          </aside>
         </section>
       )}
 

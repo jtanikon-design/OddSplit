@@ -23,7 +23,6 @@ interface DailyChallengeViewProps {
   nickname: string;
   language: Language;
   onBackHome: () => void;
-  onDailyEvent?: (event: 'round_start' | 'timer_low' | 'winner_announced', payload?: { winnerName?: string }) => void;
 }
 
 interface DailyRoundResult {
@@ -43,7 +42,6 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   nickname,
   language,
   onBackHome,
-  onDailyEvent,
 }) => {
   const t = UI_TEXT[language];
   const [info, setInfo] = useState<DailyChallengeInfo | null>(null);
@@ -92,7 +90,6 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
     lowTriggeredRef.current = false;
     setRemainingMs(durationMs);
     soundFX.playRoundStart();
-    onDailyEvent?.('round_start');
     setTimeout(() => inputRef.current?.focus(), 60);
 
     const interval = setInterval(() => {
@@ -101,7 +98,6 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
       const sec = Math.ceil(left / 1000);
       if (sec > 0 && sec <= 5 && !lowTriggeredRef.current) {
         lowTriggeredRef.current = true;
-        onDailyEvent?.('timer_low');
       }
       if (sec > 0 && sec <= 5 && sec !== lastTickRef.current) {
         lastTickRef.current = sec;
@@ -148,7 +144,6 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
         setInfo((prev) => (prev ? { ...prev, leaderboard: data.leaderboard } : prev));
         setPhase('RESULTS');
         soundFX.playCrown();
-        onDailyEvent?.('winner_announced', { winnerName: nickname || 'Player' });
       }
     } finally {
       submittingRef.current = false;
@@ -225,7 +220,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
     const words = roundWords[currentPrompt.id] ?? [];
 
     return (
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 pb-32 sm:pb-12 space-y-6">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 pb-12 space-y-6">
         <div className="bg-white/95 border border-violet-200 rounded-2xl px-5 py-3.5 flex items-center justify-between text-sm shadow-xs">
           <span className="font-display font-extrabold text-[#2E1065] tabular-nums">
             {t.dailyTitle} · {t.roundOf} {roundIndex + 1} / {info.prompts.length}
@@ -321,7 +316,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   }
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 pb-32 sm:pb-12 space-y-8 animate-card-enter">
+    <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 pb-12 space-y-8 animate-card-enter">
       <section className="bg-gradient-to-r from-[#EDE9FE] via-white to-[#D1FAE5]/50 border border-violet-200 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-sm">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-xs font-bold text-emerald-700">

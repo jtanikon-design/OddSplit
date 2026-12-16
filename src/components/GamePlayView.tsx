@@ -5,6 +5,7 @@ import type { Language, RoomStateSnapshot } from '../../shared/types.ts';
 import type { SubmitFeedback } from '../hooks/useRoomSocket.ts';
 import { UI_TEXT } from '../lib/i18n.ts';
 import { soundFX } from '../lib/sound.ts';
+import { MochiMascot, type MochiCompanionProps } from './mochi/MochiMascot.tsx';
 
 interface GamePlayViewProps {
   room: RoomStateSnapshot;
@@ -12,9 +13,11 @@ interface GamePlayViewProps {
   clockOffsetMs: number;
   lastFeedback: SubmitFeedback | null;
   muted: boolean;
+  mochi: MochiCompanionProps;
   onToggleMute: () => void;
   onSubmitWord: (word: string) => void;
   onTimerLowTrigger?: () => void;
+  onAnswerFeedback?: (ok: boolean, word: string) => void;
 }
 
 export const GamePlayView: React.FC<GamePlayViewProps> = ({
@@ -23,9 +26,11 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
   clockOffsetMs,
   lastFeedback,
   muted,
+  mochi,
   onToggleMute,
   onSubmitWord,
   onTimerLowTrigger,
+  onAnswerFeedback,
 }) => {
   const t = UI_TEXT[language];
   const promptLang = room.settings.language || language;
@@ -90,7 +95,8 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
       soundFX.playRejected();
       setShakeKey((k) => k + 1);
     }
-  }, [lastFeedback]);
+    onAnswerFeedback?.(lastFeedback.ok, lastFeedback.word);
+  }, [lastFeedback, onAnswerFeedback]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,9 +111,10 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
   const progressPct = Math.max(0, Math.min(100, (remainingMs / totalDurationMs) * 100));
   const secondsLeft = Math.ceil(remainingMs / 1000);
   const isUrgent = secondsLeft <= 5;
+  const effectiveMochiMood = isUrgent ? 'nervous' : mochi.mood;
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-32 sm:pb-12 space-y-6">
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-12 space-y-6">
       {/* Compact Top HUD */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-white/95 border border-violet-200/80 rounded-2xl px-5 py-3.5 shadow-xs">
         <div className="flex items-center gap-3 text-sm">
@@ -143,105 +150,112 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
         </div>
       </div>
 
-      {/* Category & Countdown Card (Main Focus) */}
-      <section className="animate-card-enter bg-white border-2 border-violet-200 rounded-3xl p-6 sm:p-10 space-y-6 shadow-[0_18px_45px_-16px_rgba(109,40,217,0.18)]">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <h1
-              className="text-3xl sm:text-5xl font-extrabold font-display tracking-tight text-[#1E103C] leading-tight"
-              style={{ textWrap: 'balance' }}
-            >
-              {room.currentPrompt?.title[promptLang]}
-            </h1>
-            <p className="text-sm sm:text-base font-medium text-[#4C1D95]/75">
-              {room.currentPrompt?.subtitle[promptLang]}
-            </p>
-          </div>
-
-          <div
-            className={`shrink-0 flex flex-col items-center sm:items-end justify-center px-5 py-3 rounded-2xl border-2 transition-colors ${
-              isUrgent
-                ? 'bg-rose-50 border-rose-300 text-rose-600'
-                : 'bg-violet-50 border-violet-200 text-[#2E1065]'
-            }`}
-          >
-            <div className="text-3xl sm:text-4xl font-mono font-bold tabular-nums leading-none">
-              {secondsLeft}s
+      {/* Primary Focus: Question Card + Transparent 3D Mochi beside it (never blocking input or timer) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <section className="lg:col-span-9 animate-card-enter bg-white border-2 border-violet-200 rounded-3xl p-6 sm:p-10 space-y-6 shadow-[0_18px_45px_-16px_rgba(109,40,217,0.18)]">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="space-y-2 max-w-2xl">
+              <h1
+                className="text-3xl sm:text-5xl font-extrabold font-display tracking-tight text-[#1E103C] leading-tight"
+                style={{ textWrap: 'balance' }}
+              >
+                {room.currentPrompt?.title[promptLang]}
+              </h1>
+              <p className="text-sm sm:text-base font-medium text-[#4C1D95]/75">
+                {room.currentPrompt?.subtitle[promptLang]}
+              </p>
             </div>
-            <div className="text-xs font-bold opacity-80 mt-1">{t.secondsLeft}</div>
-          </div>
-        </div>
 
-        {/* Countdown Progress Bar */}
-        <div className="w-full h-3 bg-violet-100 rounded-full overflow-hidden">
-          <div
-            className={`h-full transition-all duration-100 ease-linear rounded-full ${
-              isUrgent
-                ? 'bg-gradient-to-r from-rose-500 to-rose-600'
-                : 'bg-gradient-to-r from-violet-600 to-purple-500'
-            }`}
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-
-        {/* Private Answer Input */}
-        <form
-          key={shakeKey}
-          onSubmit={handleSubmit}
-          className={`flex flex-col sm:flex-row gap-3 ${
-            lastFeedback && !lastFeedback.ok ? 'animate-shake' : ''
-          }`}
-        >
-          <input
-            ref={inputRef}
-            type="text"
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
-            disabled={remainingMs <= 0}
-            placeholder={t.typeAnswerPlaceholder}
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            className="flex-1 min-w-0 px-5 py-4 text-base sm:text-lg font-semibold bg-violet-50/50 border-2 border-violet-200 rounded-2xl text-[#1E103C] placeholder:text-violet-400 focus:outline-none focus:border-violet-600 focus:bg-white disabled:opacity-60"
-          />
-          <button
-            type="submit"
-            disabled={!inputValue.trim() || remainingMs <= 0}
-            className="px-7 py-4 text-base font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 disabled:opacity-45 disabled:cursor-not-allowed rounded-2xl flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-md shadow-violet-600/20"
-          >
-            <Send className="w-4 h-4" />
-            <span>{t.submitBtn}</span>
-          </button>
-        </form>
-
-        {/* Submission Feedback */}
-        <div className="min-h-6 flex items-center">
-          {lastFeedback && (
             <div
-              className={`flex items-center gap-2 text-sm font-bold ${
-                lastFeedback.ok ? 'text-emerald-700' : 'text-rose-600'
+              className={`shrink-0 flex flex-col items-center sm:items-end justify-center px-5 py-3 rounded-2xl border-2 transition-colors ${
+                isUrgent
+                  ? 'bg-rose-50 border-rose-300 text-rose-600'
+                  : 'bg-violet-50 border-violet-200 text-[#2E1065]'
               }`}
             >
-              {lastFeedback.ok ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>
-                    {t.acceptedMsg} — {lastFeedback.word}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <XCircle className="w-4 h-4 shrink-0" />
-                  <span>
-                    {lastFeedback.reason === 'duplicate' ? t.duplicateMsg : t.invalidMsg} (
-                    {lastFeedback.word})
-                  </span>
-                </>
-              )}
+              <div className="text-3xl sm:text-4xl font-mono font-bold tabular-nums leading-none">
+                {secondsLeft}s
+              </div>
+              <div className="text-xs font-bold opacity-80 mt-1">{t.secondsLeft}</div>
             </div>
-          )}
-        </div>
-      </section>
+          </div>
+
+          {/* Countdown Progress Bar */}
+          <div className="w-full h-3 bg-violet-100 rounded-full overflow-hidden">
+            <div
+              className={`h-full transition-all duration-100 ease-linear rounded-full ${
+                isUrgent
+                  ? 'bg-gradient-to-r from-rose-500 to-rose-600'
+                  : 'bg-gradient-to-r from-violet-600 to-purple-500'
+              }`}
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+
+          {/* Private Answer Input */}
+          <form
+            key={shakeKey}
+            onSubmit={handleSubmit}
+            className={`flex flex-col sm:flex-row gap-3 ${
+              lastFeedback && !lastFeedback.ok ? 'animate-shake' : ''
+            }`}
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              disabled={remainingMs <= 0}
+              placeholder={t.typeAnswerPlaceholder}
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className="flex-1 min-w-0 px-5 py-4 text-base sm:text-lg font-semibold bg-violet-50/50 border-2 border-violet-200 rounded-2xl text-[#1E103C] placeholder:text-violet-400 focus:outline-none focus:border-violet-600 focus:bg-white disabled:opacity-60"
+            />
+            <button
+              type="submit"
+              disabled={!inputValue.trim() || remainingMs <= 0}
+              className="px-7 py-4 text-base font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 disabled:opacity-45 disabled:cursor-not-allowed rounded-2xl flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-md shadow-violet-600/20"
+            >
+              <Send className="w-4 h-4" />
+              <span>{t.submitBtn}</span>
+            </button>
+          </form>
+
+          {/* Submission Feedback */}
+          <div className="min-h-6 flex items-center">
+            {lastFeedback && (
+              <div
+                className={`flex items-center gap-2 text-sm font-bold ${
+                  lastFeedback.ok ? 'text-emerald-700' : 'text-rose-600'
+                }`}
+              >
+                {lastFeedback.ok ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      {t.acceptedMsg} — {lastFeedback.word}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <XCircle className="w-4 h-4 shrink-0" />
+                    <span>
+                      {lastFeedback.reason === 'duplicate' ? t.duplicateMsg : t.invalidMsg} (
+                      {lastFeedback.word})
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Integrated Transparent 3D Mochi Companion beside the Question Card */}
+        <aside className="lg:col-span-3 flex items-center justify-center">
+          <MochiMascot placement="gameplay" {...mochi} mood={effectiveMochiMood} />
+        </aside>
+      </div>
 
       {/* Bottom Split: Your Private Answers & Room Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

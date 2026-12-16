@@ -14,8 +14,7 @@ import {
 import { ALL_PROMPTS, QUESTION_PACKS } from '../../shared/questions.ts';
 import type { Language, PublicRoomListing } from '../../shared/types.ts';
 import { LANGUAGE_LABELS, UI_TEXT } from '../lib/i18n.ts';
-import type { MochiMood } from '../lib/mochiDialogue.ts';
-import { MochiMascot } from './mochi/MochiMascot.tsx';
+import { MochiMascot, type MochiCompanionProps } from './mochi/MochiMascot.tsx';
 
 interface HomeViewProps {
   nickname: string;
@@ -33,14 +32,8 @@ interface HomeViewProps {
   onJoinRoom: (code: string) => void;
   onQuickPlay: () => void;
   onOpenDaily: () => void;
-  mochiMood: MochiMood;
-  mochiLine: string;
-  mochiLineKey: number;
-  mochiHidden: boolean;
-  mochiEco: boolean;
-  onToggleMochiHidden: () => void;
-  onToggleMochiEco: () => void;
-  onClickMochi: () => void;
+  mochi: MochiCompanionProps;
+  onPlayHover: (hovering: boolean) => void;
 }
 
 const RANDOM_ADJECTIVES = ['Clever', 'Swift', 'Witty', 'Bold', 'Rare', 'Sharp', 'Lucky', 'Cosmic'];
@@ -70,14 +63,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onJoinRoom,
   onQuickPlay,
   onOpenDaily,
-  mochiMood,
-  mochiLine,
-  mochiLineKey,
-  mochiHidden,
-  mochiEco,
-  onToggleMochiHidden,
-  onToggleMochiEco,
-  onClickMochi,
+  mochi,
+  onPlayHover,
 }) => {
   const t = UI_TEXT[language];
   const [joinCode, setJoinCode] = useState(initialRoomCode);
@@ -125,7 +112,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   return (
-    <main className="relative max-w-6xl mx-auto px-4 sm:px-6 py-8 md:py-12 space-y-16">
+    <main className="relative max-w-6xl mx-auto px-4 sm:px-6 py-7 md:py-10 space-y-16">
       {/* Subtle Decorative Floating Elements (non-blocking) */}
       <div
         aria-hidden="true"
@@ -153,10 +140,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* Hero Section: Heading + Controls on Left, 3D Mochi Floating Stage on Right */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch animate-card-enter">
-        <div className="lg:col-span-7 bg-white/90 backdrop-blur-sm border border-violet-200/80 rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-[0_14px_40px_-14px_rgba(109,40,217,0.16)]">
-          <div className="space-y-5">
+      {/* Hero Section: Welcome Heading + Interactive Transparent 3D Mochi + Play Controls */}
+      <section className="space-y-6 animate-card-enter">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+          {/* Left: Brand, Language/Audio, Main Welcome Heading & Subhead */}
+          <div className="lg:col-span-7 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 {!emblemFailed ? (
@@ -184,7 +172,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
               {/* Language & Game Audio Controls */}
               <div className="flex items-center gap-2.5">
-                <div className="flex items-center gap-1.5 bg-violet-50 border border-violet-200/70 rounded-xl px-2.5 py-1.5">
+                <div className="flex items-center gap-1.5 bg-white/85 border border-violet-200/80 rounded-xl px-2.5 py-1.5 shadow-2xs">
                   <Globe className="w-4 h-4 text-violet-600 shrink-0" aria-hidden="true" />
                   <select
                     aria-label="Language"
@@ -200,7 +188,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </select>
                 </div>
 
-                <div className="flex items-center gap-2 bg-violet-50 border border-violet-200/70 rounded-xl px-2.5 py-1.5">
+                <div className="flex items-center gap-2 bg-white/85 border border-violet-200/80 rounded-xl px-2.5 py-1.5 shadow-2xs">
                   <button
                     type="button"
                     onClick={onToggleMute}
@@ -231,20 +219,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             <div className="space-y-3">
               <h1
-                className="text-4xl sm:text-5xl font-extrabold tracking-tight text-[#1E103C] font-display leading-[1.08]"
+                className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-[#1E103C] font-display leading-[1.06]"
                 style={{ textWrap: 'balance' }}
               >
                 {t.heroHeadline}
               </h1>
-              <p className="text-base text-[#3B2667]/85 leading-relaxed max-w-xl">
+              <p className="text-base sm:text-lg text-[#3B2667]/85 leading-relaxed max-w-xl">
                 {t.heroSubhead}
               </p>
             </div>
           </div>
 
-          {/* Nickname & Room Actions */}
-          <div className="space-y-4 pt-3 border-t border-violet-100">
-            <div>
+          {/* Right: 3D Mochi directly beside the main welcome heading (transparent WebGL, zero box) */}
+          <div className="lg:col-span-5 flex items-center justify-center">
+            <MochiMascot placement="hero" {...mochi} />
+          </div>
+        </div>
+
+        {/* Play Controls Card */}
+        <div className="bg-white/90 backdrop-blur-sm border border-violet-200/80 rounded-3xl p-5 sm:p-6 shadow-[0_14px_40px_-14px_rgba(109,40,217,0.16)] space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-end">
+            {/* Nickname */}
+            <div className="lg:col-span-4">
               <label
                 htmlFor="nickname-input"
                 className="block text-xs font-bold text-[#4C1D95] mb-1.5"
@@ -259,85 +255,75 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   value={nickname}
                   onChange={(e) => onNicknameChange(e.target.value)}
                   placeholder={t.nicknamePlaceholder}
-                  className="flex-1 min-w-0 px-4 py-2.5 text-sm font-semibold bg-violet-50/60 border border-violet-200 rounded-xl text-[#1E103C] placeholder:text-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-600 focus:bg-white"
+                  className="flex-1 min-w-0 px-4 py-3 text-sm font-semibold bg-violet-50/60 border border-violet-200 rounded-2xl text-[#1E103C] placeholder:text-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-600 focus:bg-white"
                 />
                 <button
                   type="button"
                   onClick={handleRandomizeName}
-                  className="px-3.5 py-2.5 text-sm font-semibold text-[#2E1065] bg-violet-100/80 hover:bg-violet-200/80 rounded-xl flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-3.5 py-3 text-sm font-semibold text-[#2E1065] bg-violet-100/80 hover:bg-violet-200/80 rounded-2xl flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Dices className="w-4 h-4 text-violet-700" />
-                  <span>{t.randomName}</span>
+                  <span className="hidden sm:inline">{t.randomName}</span>
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Primary CTA: Play with Friends (Mochi reacts on hover/focus) */}
+            <div className="lg:col-span-3">
               <button
                 type="button"
                 onClick={() => onCreateRoom()}
-                className="px-5 py-3.5 text-sm font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 active:scale-[0.99] rounded-2xl flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-md shadow-violet-600/20"
+                onMouseEnter={() => onPlayHover(true)}
+                onMouseLeave={() => onPlayHover(false)}
+                onFocus={() => onPlayHover(true)}
+                onBlur={() => onPlayHover(false)}
+                className="w-full px-5 py-3.5 text-sm font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 active:scale-[0.99] rounded-2xl flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-md shadow-violet-600/20"
               >
                 <span>{t.createRoom}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
-
-              <form onSubmit={handleJoinSubmit} className="flex gap-2">
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  placeholder={t.roomCodePlaceholder}
-                  aria-label={t.joinRoom}
-                  className="w-28 sm:flex-1 min-w-0 px-3 py-2.5 text-sm font-mono font-bold tracking-widest uppercase bg-violet-50/60 border border-violet-200 rounded-2xl text-[#1E103C] placeholder:text-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-600 focus:bg-white text-center"
-                />
-                <button
-                  type="submit"
-                  disabled={joinCode.trim().length < 3}
-                  className="px-4 py-2.5 text-sm font-bold text-[#2E1065] bg-rose-100 hover:bg-rose-200/80 disabled:opacity-45 disabled:cursor-not-allowed rounded-2xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {t.joinRoom}
-                </button>
-              </form>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Join Room by Code */}
+            <form onSubmit={handleJoinSubmit} className="lg:col-span-5 flex gap-2">
+              <input
+                type="text"
+                maxLength={6}
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                placeholder={t.roomCodePlaceholder}
+                aria-label={t.joinRoom}
+                className="w-28 sm:flex-1 min-w-0 px-3 py-3 text-sm font-mono font-bold tracking-widest uppercase bg-violet-50/60 border border-violet-200 rounded-2xl text-[#1E103C] placeholder:text-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-600 focus:bg-white text-center"
+              />
               <button
-                type="button"
-                onClick={onQuickPlay}
-                className="px-4 py-2.5 text-sm font-bold text-[#2E1065] bg-amber-50 border border-amber-200 hover:bg-amber-100/80 rounded-2xl flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                type="submit"
+                disabled={joinCode.trim().length < 3}
+                className="px-5 py-3 text-sm font-bold text-[#2E1065] bg-rose-100 hover:bg-rose-200/80 disabled:opacity-45 disabled:cursor-not-allowed rounded-2xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Zap className="w-4 h-4 text-amber-600" />
-                <span>{t.quickPlay}</span>
+                {t.joinRoom}
               </button>
-
-              <button
-                type="button"
-                onClick={onOpenDaily}
-                className="px-4 py-2.5 text-sm font-bold text-[#2E1065] bg-emerald-50 border border-emerald-200 hover:bg-emerald-100/80 rounded-2xl flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Calendar className="w-4 h-4 text-emerald-600" />
-                <span>{t.dailyChallenge}</span>
-              </button>
-            </div>
+            </form>
           </div>
-        </div>
 
-        {/* Right Column: Interactive 3D Mochi Hero Stage */}
-        <div className="lg:col-span-5 flex flex-col">
-          <MochiMascot
-            variant="hero"
-            mood={mochiMood}
-            line={mochiLine}
-            lineKey={mochiLineKey}
-            language={language}
-            hidden={mochiHidden}
-            ecoMode={mochiEco}
-            onToggleHidden={onToggleMochiHidden}
-            onToggleEco={onToggleMochiEco}
-            onClickMascot={onClickMochi}
-          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <button
+              type="button"
+              onClick={onQuickPlay}
+              className="px-4 py-2.5 text-sm font-bold text-[#2E1065] bg-amber-50 border border-amber-200 hover:bg-amber-100/80 rounded-2xl flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Zap className="w-4 h-4 text-amber-600" />
+              <span>{t.quickPlay}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenDaily}
+              className="px-4 py-2.5 text-sm font-bold text-[#2E1065] bg-emerald-50 border border-emerald-200 hover:bg-emerald-100/80 rounded-2xl flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Calendar className="w-4 h-4 text-emerald-600" />
+              <span>{t.dailyChallenge}</span>
+            </button>
+          </div>
         </div>
       </section>
 

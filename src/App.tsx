@@ -7,7 +7,7 @@ import { HomeView } from './components/HomeView.tsx';
 import { LobbyView } from './components/LobbyView.tsx';
 import { RevealView } from './components/RevealView.tsx';
 import { TopBar } from './components/TopBar.tsx';
-import { MochiMascot } from './components/mochi/MochiMascot.tsx';
+import type { MochiCompanionProps } from './components/mochi/MochiMascot.tsx';
 import { useRoomSocket } from './hooks/useRoomSocket.ts';
 import {
   mochiDialogue,
@@ -91,6 +91,24 @@ export default function App() {
     },
     [language, mochiHidden]
   );
+
+  // Subtle periodic wave while resting on the homepage
+  useEffect(() => {
+    if (room || showDaily || mochiHidden) return;
+    let waveTimeout: ReturnType<typeof setTimeout> | null = null;
+    const interval = setInterval(() => {
+      setMochiState((prev) => ({ ...prev, mood: 'welcome' }));
+      waveTimeout = setTimeout(() => {
+        setMochiState((prev) =>
+          prev.mood === 'welcome' ? { ...prev, mood: 'idle' } : prev
+        );
+      }, 2400);
+    }, 11000);
+    return () => {
+      clearInterval(interval);
+      if (waveTimeout) clearTimeout(waveTimeout);
+    };
+  }, [room, showDaily, mochiHidden]);
 
   // Track room lifecycle events for genuine Mochi reactions
   const prevRoomCodeRef = useRef<string | null>(null);
@@ -336,17 +354,45 @@ export default function App() {
     triggerMochi('timer_low', {}, true);
   }, [triggerMochi]);
 
-  const handleDailyEvent = useCallback(
-    (
-      event: 'round_start' | 'timer_low' | 'winner_announced',
-      payload?: { winnerName?: string }
-    ) => {
-      triggerMochi(event, payload ?? {}, true);
+  const lastPlayHoverAtRef = useRef(0);
+  const handlePlayButtonHover = useCallback(
+    (hovering: boolean) => {
+      if (room || showDaily) return;
+      if (hovering) {
+        const now = Date.now();
+        if (now - lastPlayHoverAtRef.current > 4500) {
+          lastPlayHoverAtRef.current = now;
+          triggerMochi('play_hover', {}, false);
+        } else {
+          setMochiState((prev) => ({ ...prev, mood: 'excited' }));
+        }
+      } else {
+        setMochiState((prev) =>
+          prev.mood === 'excited' ? { ...prev, mood: 'idle' } : prev
+        );
+      }
+    },
+    [room, showDaily, triggerMochi]
+  );
+
+  const handleAnswerFeedback = useCallback(
+    (ok: boolean, word: string) => {
+      triggerMochi(ok ? 'word_accepted' : 'word_rejected', { word }, false);
     },
     [triggerMochi]
   );
 
-  const showCornerMochi = Boolean(room) || showDaily;
+  const mochiProps: MochiCompanionProps = {
+    mood: mochiState.mood,
+    line: mochiState.line,
+    lineKey: mochiState.key,
+    language,
+    hidden: mochiHidden,
+    ecoMode: mochiEco,
+    onToggleHidden: handleToggleMochiHidden,
+    onToggleEco: handleToggleMochiEco,
+    onClickMascot: handleClickMochi,
+  };
 
   return (
     <div className="min-h-screen flex flex-col text-[#1E103C]">
@@ -367,6 +413,7 @@ export default function App() {
             <LobbyView
               room={room}
               language={language}
+              mochi={mochiProps}
               onUpdateSettings={updateSettings}
               onKickPlayer={kickPlayer}
               onStartGame={startGame}
@@ -378,16 +425,24 @@ export default function App() {
               clockOffsetMs={clockOffsetMs}
               lastFeedback={lastFeedback}
               muted={muted}
+              mochi={mochiProps}
               onToggleMute={handleToggleMute}
               onSubmitWord={submitWord}
               onTimerLowTrigger={handleTimerLow}
+              onAnswerFeedback={handleAnswerFeedback}
             />
           ) : room.phase === 'REVEAL' ? (
-            <RevealView room={room} language={language} onNextRound={nextRound} />
+            <RevealView
+              room={room}
+              language={language}
+              mochi={mochiProps}
+              onNextRound={nextRound}
+            />
           ) : (
             <GameOverView
               room={room}
               language={language}
+              mochi={mochiProps}
               onPlayAgain={playAgain}
               onLeaveRoom={handleLeave}
             />
@@ -397,7 +452,6 @@ export default function App() {
             nickname={effectiveNickname}
             language={language}
             onBackHome={() => setShowDaily(false)}
-            onDailyEvent={handleDailyEvent}
           />
         ) : (
           <HomeView
@@ -416,33 +470,11 @@ export default function App() {
             onJoinRoom={handleJoinRoom}
             onQuickPlay={handleQuickPlay}
             onOpenDaily={() => setShowDaily(true)}
-            mochiMood={mochiState.mood}
-            mochiLine={mochiState.line}
-            mochiLineKey={mochiState.key}
-            mochiHidden={mochiHidden}
-            mochiEco={mochiEco}
-            onToggleMochiHidden={handleToggleMochiHidden}
-            onToggleMochiEco={handleToggleMochiEco}
-            onClickMochi={handleClickMochi}
+            mochi={mochiProps}
+            onPlayHover={handlePlayButtonHover}
           />
         )}
       </div>
-
-      {showCornerMochi && (
-        <MochiMascot
-          variant="corner"
-          mood={mochiState.mood}
-          line={mochiState.line}
-          lineKey={mochiState.key}
-          language={language}
-          hidden={mochiHidden}
-          ecoMode={mochiEco}
-          compact={room?.phase === 'PLAYING'}
-          onToggleHidden={handleToggleMochiHidden}
-          onToggleEco={handleToggleMochiEco}
-          onClickMascot={handleClickMochi}
-        />
-      )}
 
       <footer className="border-t border-violet-200/70 bg-white/60 py-6 mt-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-medium text-[#4C1D95]/75">
