@@ -1,0 +1,455 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Language } from '../shared/types.ts';
+import { DailyChallengeView } from './components/DailyChallengeView.tsx';
+import { GameOverView } from './components/GameOverView.tsx';
+import { GamePlayView } from './components/GamePlayView.tsx';
+import { HomeView } from './components/HomeView.tsx';
+import { LobbyView } from './components/LobbyView.tsx';
+import { RevealView } from './components/RevealView.tsx';
+import { TopBar } from './components/TopBar.tsx';
+import { MochiMascot } from './components/mochi/MochiMascot.tsx';
+import { useRoomSocket } from './hooks/useRoomSocket.ts';
+import {
+  mochiDialogue,
+  type MochiDialoguePayload,
+  type MochiEventType,
+  type MochiMood,
+} from './lib/mochiDialogue.ts';
+import { mochiVoice } from './lib/mochiVoice.ts';
+import { soundFX } from './lib/sound.ts';
+
+function readStoredString(key: string, fallback: string): string {
+  try {
+    return localStorage.getItem(key) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function readStoredBool(key: string, fallback: boolean): boolean {
+  try {
+    const val = localStorage.getItem(key);
+    if (val === 'true') return true;
+    if (val === 'false') return false;
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export default function App() {
+  const [nickname, setNickname] = useState(() => readStoredString('oddsplit_nickname', ''));
+  const [language, setLanguage] = useState<Language>(() => {
+    const saved = readStoredString('oddsplit_lang', 'en');
+    return saved === 'es' || saved === 'fr' || saved === 'de' ? saved : 'en';
+  });
+  const [muted, setMuted] = useState(() => soundFX.isMuted());
+  const [volume, setVolume] = useState(() => soundFX.getVolume());
+  const [showDaily, setShowDaily] = useState(false);
+  const [urlRoomCode, setUrlRoomCode] = useState('');
+
+  // Mochi state & preferences
+  const [mochiHidden, setMochiHidden] = useState(() => readStoredBool('mochi_hidden', false));
+  const [mochiEco, setMochiEco] = useState(() => readStoredBool('mochi_eco', false));
+  const [mochiState, setMochiState] = useState<{
+    mood: MochiMood;
+    line: string;
+    key: number;
+  }>(() => {
+    const initial = mochiDialogue.pick('home_greet', 'en');
+    return { mood: initial.mood, line: initial.line, key: 1 };
+  });
+
+  const {
+    room,
+    errorMsg,
+    clearError,
+    clockOffsetMs,
+    lastFeedback,
+    createRoom,
+    joinRoom,
+    updateSettings,
+    kickPlayer,
+    startGame,
+    submitWord,
+    nextRound,
+    playAgain,
+    leaveRoom,
+  } = useRoomSocket();
+
+  const triggerMochi = useCallback(
+    (event: MochiEventType, payload: MochiDialoguePayload = {}, speak = true) => {
+      const picked = mochiDialogue.pick(event, language, payload);
+      setMochiState((prev) => ({
+        mood: picked.mood,
+        line: picked.line,
+        key: prev.key + 1,
+      }));
+      if (speak && !mochiHidden) {
+        mochiVoice.speak(picked.line, language);
+      }
+    },
+    [language, mochiHidden]
+  );
+
+  // Track room lifecycle events for genuine Mochi reactions
+  const prevRoomCodeRef = useRef<string | null>(null);
+  const prevPlayerIdsRef = useRef<Set<string>>(new Set());
+  const prevPhaseRef = useRef<string | null>(null);
+  const prevRoundRef = useRef<number>(0);
+  const prevRevealRoundRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!room) {
+      if (prevRoomCodeRef.current !== null) {
+        prevRoomCodeRef.current = null;
+        prevPlayerIdsRef.current = new Set();
+        prevPhaseRef.current = null;
+        prevRoundRef.current = 0;
+        prevRevealRoundRef.current = 0;
+        triggerMochi('home_greet', {}, false);
+      }
+      return;
+    }
+
+    // Entered a new room
+    if (prevRoomCodeRef.current !== room.code) {
+      prevRoomCodeRef.current = room.code;
+      prevPlayerIdsRef.current = new Set(room.players.map((p) => p.id));
+      prevPhaseRef.current = room.phase;
+      prevRoundRef.current = room.currentRound;
+      const me = room.players.find((p) => p.id === room.myPlayerId);
+      triggerMochi('player_joined', { playerName: me?.nickname }, true);
+      return;
+    }
+
+    // Detect another player joining
+    const currentIds = new Set(room.players.map((p) => p.id));
+    for (const p of room.players) {
+      if (!prevPlayerIdsRef.current.has(p.id) && p.id !== room.myPlayerId) {
+        triggerMochi('player_joined', { playerName: p.nickname }, true);
+        break;
+      }
+    }
+    prevPlayerIdsRef.current = currentIds;
+
+    // Detect round start
+    if (
+      room.phase === 'PLAYING' &&
+      (prevPhaseRef.current !== 'PLAYING' || prevRoundRef.current !== room.currentRound)
+    ) {
+      triggerMochi('round_start', {}, true);
+    }
+
+    // Detect reveal phase reactions (real rare answer or real jinx split)
+    if (
+      room.phase === 'REVEAL' &&
+      room.reveal &&
+      prevRevealRoundRef.current !== room.reveal.roundNumber
+    ) {
+      prevRevealRoundRef.current = room.reveal.roundNumber;
+      const answers = room.reveal.answers;
+      const rareOrApex = answers.find(
+        (a) =>
+          !a.isJinxed &&
+          (a.tier === 'mythic' || a.tier === 'epic' || a.isApexUnique)
+      );
+      const jinxed = answers.find((a) => a.isJinxed);
+
+      if (rareOrApex && (rareOrApex.tier === 'mythic' || rareOrApex.tier === 'epic')) {
+        triggerMochi(
+          'rare_answer',
+          {
+            word: rareOrApex.displayWord,
+            points: rareOrApex.splitPoints + rareOrApex.apexBonus,
+          },
+          true
+        );
+      } else if (jinxed) {
+        triggerMochi(
+          'jinx_detected',
+          {
+            word: jinxed.displayWord,
+            splitCount: jinxed.playerIds.length,
+          },
+          true
+        );
+      } else if (rareOrApex) {
+        triggerMochi(
+          'rare_answer',
+          {
+            word: rareOrApex.displayWord,
+            points: rareOrApex.splitPoints + rareOrApex.apexBonus,
+          },
+          true
+        );
+      }
+    }
+
+    // Detect winner celebration
+    if (room.phase === 'GAME_OVER' && prevPhaseRef.current !== 'GAME_OVER') {
+      const top = [...room.players].sort((a, b) => b.score - a.score)[0];
+      triggerMochi('winner_announced', { winnerName: top?.nickname }, true);
+    }
+
+    prevPhaseRef.current = room.phase;
+    prevRoundRef.current = room.currentRound;
+  }, [room, triggerMochi]);
+
+  // Update greeting line cleanly when user changes homepage language
+  useEffect(() => {
+    if (!room && !showDaily) {
+      triggerMochi('home_greet', {}, false);
+    }
+  }, [language]);
+
+  // Handle shareable ?room=CODE links
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('room');
+    if (code) {
+      setUrlRoomCode(code.trim().toUpperCase());
+    }
+  }, []);
+
+  // Sync URL query param cleanly when joining/leaving room
+  useEffect(() => {
+    if (room?.code) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', room.code);
+      window.history.replaceState({}, '', url.toString());
+    } else {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('room') && !urlRoomCode) {
+        url.searchParams.delete('room');
+        window.history.replaceState({}, '', url.toString());
+      }
+    }
+  }, [room?.code]);
+
+  const handleNicknameChange = (name: string) => {
+    setNickname(name);
+    try {
+      localStorage.setItem('oddsplit_nickname', name);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleLanguageChange = (lang: Language) => {
+    setLanguage(lang);
+    try {
+      localStorage.setItem('oddsplit_lang', lang);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleToggleMute = () => {
+    const next = !muted;
+    soundFX.setMuted(next);
+    setMuted(next);
+  };
+
+  const handleVolumeChange = (val: number) => {
+    soundFX.setVolume(val);
+    setVolume(val);
+    if (muted && val > 0) {
+      soundFX.setMuted(false);
+      setMuted(false);
+    }
+  };
+
+  const handleToggleMochiHidden = () => {
+    const next = !mochiHidden;
+    setMochiHidden(next);
+    if (next) mochiVoice.stop();
+    try {
+      localStorage.setItem('mochi_hidden', String(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleToggleMochiEco = () => {
+    const next = !mochiEco;
+    setMochiEco(next);
+    try {
+      localStorage.setItem('mochi_eco', String(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const effectiveNickname = nickname.trim() || 'Player';
+
+  const handleCreateRoom = (packIds?: string[]) => {
+    setShowDaily(false);
+    createRoom(effectiveNickname, {
+      language,
+      packIds: packIds && packIds.length > 0 ? packIds : undefined,
+    });
+  };
+
+  const handleJoinRoom = (code: string) => {
+    setShowDaily(false);
+    joinRoom(code, effectiveNickname);
+  };
+
+  const handleQuickPlay = async () => {
+    setShowDaily(false);
+    try {
+      const res = await fetch('/api/rooms/quickplay', { method: 'POST' });
+      if (res.ok) {
+        const data = (await res.json()) as { action: 'join' | 'create'; code?: string };
+        if (data.action === 'join' && data.code) {
+          joinRoom(data.code, effectiveNickname);
+          return;
+        }
+      }
+    } catch {
+      // fallback to creating a public room
+    }
+    createRoom(effectiveNickname, { language, privacy: 'public' });
+  };
+
+  const handleNavigateSection = (sectionId: string) => {
+    setShowDaily(false);
+    setTimeout(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+    }, 30);
+  };
+
+  const handleLeave = () => {
+    setUrlRoomCode('');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('room');
+    window.history.replaceState({}, '', url.toString());
+    leaveRoom();
+  };
+
+  const handleClickMochi = useCallback(() => {
+    triggerMochi('clicked', {}, true);
+  }, [triggerMochi]);
+
+  const handleTimerLow = useCallback(() => {
+    triggerMochi('timer_low', {}, true);
+  }, [triggerMochi]);
+
+  const handleDailyEvent = useCallback(
+    (
+      event: 'round_start' | 'timer_low' | 'winner_announced',
+      payload?: { winnerName?: string }
+    ) => {
+      triggerMochi(event, payload ?? {}, true);
+    },
+    [triggerMochi]
+  );
+
+  const showCornerMochi = Boolean(room) || showDaily;
+
+  return (
+    <div className="min-h-screen flex flex-col text-[#1E103C]">
+      <TopBar
+        language={language}
+        inRoom={Boolean(room)}
+        inDaily={showDaily && !room}
+        onNavigateSection={handleNavigateSection}
+        onCreateRoom={() => handleCreateRoom()}
+        onLeaveRoom={handleLeave}
+        onOpenDaily={() => setShowDaily(true)}
+        onBackHome={() => setShowDaily(false)}
+      />
+
+      <div className="flex-1">
+        {room ? (
+          room.phase === 'LOBBY' ? (
+            <LobbyView
+              room={room}
+              language={language}
+              onUpdateSettings={updateSettings}
+              onKickPlayer={kickPlayer}
+              onStartGame={startGame}
+            />
+          ) : room.phase === 'PLAYING' ? (
+            <GamePlayView
+              room={room}
+              language={language}
+              clockOffsetMs={clockOffsetMs}
+              lastFeedback={lastFeedback}
+              muted={muted}
+              onToggleMute={handleToggleMute}
+              onSubmitWord={submitWord}
+              onTimerLowTrigger={handleTimerLow}
+            />
+          ) : room.phase === 'REVEAL' ? (
+            <RevealView room={room} language={language} onNextRound={nextRound} />
+          ) : (
+            <GameOverView
+              room={room}
+              language={language}
+              onPlayAgain={playAgain}
+              onLeaveRoom={handleLeave}
+            />
+          )
+        ) : showDaily ? (
+          <DailyChallengeView
+            nickname={effectiveNickname}
+            language={language}
+            onBackHome={() => setShowDaily(false)}
+            onDailyEvent={handleDailyEvent}
+          />
+        ) : (
+          <HomeView
+            nickname={nickname}
+            onNicknameChange={handleNicknameChange}
+            language={language}
+            onLanguageChange={handleLanguageChange}
+            muted={muted}
+            volume={volume}
+            onToggleMute={handleToggleMute}
+            onVolumeChange={handleVolumeChange}
+            initialRoomCode={urlRoomCode}
+            errorMsg={errorMsg}
+            onDismissError={clearError}
+            onCreateRoom={handleCreateRoom}
+            onJoinRoom={handleJoinRoom}
+            onQuickPlay={handleQuickPlay}
+            onOpenDaily={() => setShowDaily(true)}
+            mochiMood={mochiState.mood}
+            mochiLine={mochiState.line}
+            mochiLineKey={mochiState.key}
+            mochiHidden={mochiHidden}
+            mochiEco={mochiEco}
+            onToggleMochiHidden={handleToggleMochiHidden}
+            onToggleMochiEco={handleToggleMochiEco}
+            onClickMochi={handleClickMochi}
+          />
+        )}
+      </div>
+
+      {showCornerMochi && (
+        <MochiMascot
+          variant="corner"
+          mood={mochiState.mood}
+          line={mochiState.line}
+          lineKey={mochiState.key}
+          language={language}
+          hidden={mochiHidden}
+          ecoMode={mochiEco}
+          compact={room?.phase === 'PLAYING'}
+          onToggleHidden={handleToggleMochiHidden}
+          onToggleEco={handleToggleMochiEco}
+          onClickMascot={handleClickMochi}
+        />
+      )}
+
+      <footer className="border-t border-violet-200/70 bg-white/60 py-6 mt-12">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-medium text-[#4C1D95]/75">
+          <span>OddSplit · Real-Time Word-Rarity Party Game</span>
+          <span>No account required · Up to 20 players per room</span>
+        </div>
+      </footer>
+    </div>
+  );
+}
