@@ -84,7 +84,15 @@ export const MochiMascot: React.FC<MochiMascotProps> = ({
   const isSoftwareGl = useMemo(() => detectSoftwareWebGL(), []);
 
   useEffect(() => {
-    return mochiVoice.onSpeakingChange(setSpeaking);
+    const unsubSpeak = mochiVoice.onSpeakingChange(setSpeaking);
+    const unsubSettings = mochiVoice.onSettingsChange(() => {
+      setVoiceMuted(mochiVoice.isMuted());
+      setVoiceVolume(mochiVoice.getVolume());
+    });
+    return () => {
+      unsubSpeak();
+      unsubSettings();
+    };
   }, []);
 
   // Re-open bubble whenever a fresh dialogue event arrives
@@ -165,14 +173,14 @@ export const MochiMascot: React.FC<MochiMascotProps> = ({
           : 'flex-col items-center gap-1'
       } ${className}`}
     >
-      {/* Speech Bubble — Crisp, lightweight, directly attached to Mochi */}
+      {/* Speech Bubble — Crisp marshmallow cloud, directly attached to Mochi */}
       {bubbleOpen && line && (
         <div
           key={lineKey}
-          className={`animate-pop-in relative z-10 bg-white/95 backdrop-blur-xs border border-violet-200/90 text-[#1E103C] px-3.5 py-2 rounded-2xl shadow-sm text-xs sm:text-[13px] font-semibold leading-snug ${
+          className={`animate-pop-in relative z-10 bg-white/95 backdrop-blur-xs border-2 border-[#E2D4FF] text-[#24114A] px-4 py-2.5 rounded-3xl shadow-[0_10px_24px_-12px_rgba(109,40,217,0.28)] text-xs sm:text-[13px] font-semibold leading-snug ${
             isHorizontalMobile
-              ? 'order-2 lg:order-1 max-w-[230px] sm:max-w-[260px] text-left lg:text-center'
-              : 'max-w-[260px] sm:max-w-[300px] text-center'
+              ? 'order-2 lg:order-1 max-w-[235px] sm:max-w-[265px] text-left lg:text-center'
+              : 'max-w-[265px] sm:max-w-[305px] text-center'
           }`}
         >
           <div className="flex items-start justify-between gap-2">
@@ -191,10 +199,10 @@ export const MochiMascot: React.FC<MochiMascotProps> = ({
           {/* Tail pointing toward Mochi */}
           <div
             aria-hidden="true"
-            className={`w-2.5 h-2.5 bg-white/95 border-violet-200/90 rotate-45 ${
+            className={`w-3 h-3 bg-white/95 border-[#E2D4FF] rotate-45 ${
               isHorizontalMobile
-                ? 'hidden lg:block absolute -bottom-1.5 left-1/2 -translate-x-1/2 border-r border-b'
-                : 'absolute -bottom-1.5 left-1/2 -translate-x-1/2 border-r border-b'
+                ? 'hidden lg:block absolute -bottom-[7px] left-1/2 -translate-x-1/2 border-r-2 border-b-2'
+                : 'absolute -bottom-[7px] left-1/2 -translate-x-1/2 border-r-2 border-b-2'
             }`}
           />
         </div>

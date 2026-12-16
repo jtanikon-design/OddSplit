@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Language } from '../shared/types.ts';
+import { AudioSettingsModal } from './components/AudioSettingsModal.tsx';
 import { DailyChallengeView } from './components/DailyChallengeView.tsx';
 import { GameOverView } from './components/GameOverView.tsx';
 import { GamePlayView } from './components/GamePlayView.tsx';
@@ -45,6 +46,7 @@ export default function App() {
   });
   const [muted, setMuted] = useState(() => soundFX.isMuted());
   const [volume, setVolume] = useState(() => soundFX.getVolume());
+  const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
   const [showDaily, setShowDaily] = useState(false);
   const [urlRoomCode, setUrlRoomCode] = useState('');
 
@@ -110,12 +112,37 @@ export default function App() {
     };
   }, [room, showDaily, mochiHidden]);
 
+  // Keep TopBar / HomeView / GamePlayView mute & SFX volume synced with AudioSettingsModal
+  useEffect(() => {
+    const unsub = soundFX.subscribe((state) => {
+      setMuted(state.muted);
+      setVolume(state.sfxVolume);
+    });
+    return () => {
+      unsub();
+      soundFX.dispose();
+    };
+  }, []);
+
+  // Sync adaptive background music mode with current screen & game phase
+  useEffect(() => {
+    if (room) {
+      if (room.phase === 'LOBBY') soundFX.setMusicMode('lobby');
+      else if (room.phase === 'PLAYING') soundFX.setMusicMode('gameplay');
+      else if (room.phase === 'REVEAL') soundFX.setMusicMode('reveal');
+      else soundFX.setMusicMode('podium');
+    } else if (!showDaily) {
+      soundFX.setMusicMode('idle');
+    }
+  }, [room?.phase, showDaily]);
+
   // Track room lifecycle events for genuine Mochi reactions
   const prevRoomCodeRef = useRef<string | null>(null);
   const prevPlayerIdsRef = useRef<Set<string>>(new Set());
   const prevPhaseRef = useRef<string | null>(null);
   const prevRoundRef = useRef<number>(0);
   const prevRevealRoundRef = useRef<number>(0);
+  const prevMyScoreRef = useRef<number>(0);
   const lobbyCrowdTierRef = useRef<number>(0);
   const gameplayStreakRef = useRef<number>(0);
   const revealReactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -138,6 +165,7 @@ export default function App() {
         prevPhaseRef.current = null;
         prevRoundRef.current = 0;
         prevRevealRoundRef.current = 0;
+        prevMyScoreRef.current = 0;
         lobbyCrowdTierRef.current = 0;
         gameplayStreakRef.current = 0;
         triggerMochi('home_greet', {}, false);
@@ -158,6 +186,13 @@ export default function App() {
       const crowdTier = getCrowdTier(room.players.length);
       lobbyCrowdTierRef.current = crowdTier;
       const me = room.players.find((p) => p.id === room.myPlayerId);
+      prevMyScoreRef.current = me?.score ?? 0;
+
+      if (me?.isHost && room.players.length === 1 && room.phase === 'LOBBY') {
+        soundFX.playRoomCreated();
+      } else {
+        soundFX.playRoomJoined();
+      }
 
       if (room.phase === 'LOBBY' && crowdTier >= 1) {
         triggerMochi(
@@ -175,6 +210,7 @@ export default function App() {
     const currentIds = new Set(room.players.map((p) => p.id));
     for (const p of room.players) {
       if (!prevPlayerIdsRef.current.has(p.id) && p.id !== room.myPlayerId) {
+        soundFX.playRoomJoined();
         const nextTier = getCrowdTier(room.players.length);
         if (nextTier > lobbyCrowdTierRef.current) {
           lobbyCrowdTierRef.current = nextTier;
@@ -252,9 +288,21 @@ export default function App() {
       }, delayMs);
     }
 
+    // Detect score increases
+    const me = room.players.find((p) => p.id === room.myPlayerId);
+    const currentScore = me?.score ?? 0;
+    if (currentScore > prevMyScoreRef.current && room.phase === 'REVEAL') {
+      soundFX.playScoreUp();
+    }
+    prevMyScoreRef.current = currentScore;
+
     // Detect winner celebration
     if (room.phase === 'GAME_OVER' && prevPhaseRef.current !== 'GAME_OVER') {
       clearRevealTimer();
+      soundFX.playFinalWinner();
+      revealReactionTimerRef.current = setTimeout(() => {
+        soundFX.playMochiCelebrate();
+      }, 420);
       const top = [...room.players].sort((a, b) => b.score - a.score)[0];
       triggerMochi('winner_announced', { winnerName: top?.nickname }, true);
     }
@@ -359,15 +407,16 @@ export default function App() {
   const handleToggleMute = () => {
     const next = !muted;
     soundFX.setMuted(next);
-    setMuted(next);
+    if (!next) {
+      soundFX.unlockFromGesture();
+      soundFX.playClick();
+    }
   };
 
   const handleVolumeChange = (val: number) => {
-    soundFX.setVolume(val);
-    setVolume(val);
+    soundFX.setSfxVolume(val);
     if (muted && val > 0) {
       soundFX.setMuted(false);
-      setMuted(false);
     }
   };
 
@@ -502,16 +551,24 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col text-[#1E103C]">
+    <div className="min-h-screen flex flex-col text-[#24114A]">
       <TopBar
         language={language}
         inRoom={Boolean(room)}
         inDaily={showDaily && !room}
+        muted={muted}
         onNavigateSection={handleNavigateSection}
         onCreateRoom={() => handleCreateRoom()}
         onLeaveRoom={handleLeave}
         onOpenDaily={() => setShowDaily(true)}
         onBackHome={() => setShowDaily(false)}
+        onOpenAudio={() => setAudioSettingsOpen(true)}
+      />
+
+      <AudioSettingsModal
+        open={audioSettingsOpen}
+        language={language}
+        onClose={() => setAudioSettingsOpen(false)}
       />
 
       <div className="flex-1">
@@ -584,8 +641,8 @@ export default function App() {
         )}
       </div>
 
-      <footer className="border-t border-violet-200/70 bg-white/60 py-6 mt-12">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-medium text-[#4C1D95]/75">
+      <footer className="border-t-2 border-[#EAE0FF] bg-white/75 py-6 mt-12">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-medium text-[#5B388B]/80">
           <span>OddSplit · Real-Time Word-Rarity Party Game</span>
           <span>No account required · Up to 20 players per room</span>
         </div>

@@ -1,4 +1,5 @@
 import type { Language } from '../../shared/types.ts';
+import { soundFX } from './sound.ts';
 
 class MochiVoiceEngine {
   private muted = false;
@@ -7,7 +8,7 @@ class MochiVoiceEngine {
   private lastLanguage: Language = 'en';
   private speaking = false;
   private listeners = new Set<(speaking: boolean) => void>();
-  private audioCtx: AudioContext | null = null;
+  private stateListeners = new Set<() => void>();
 
   constructor() {
     try {
@@ -23,6 +24,13 @@ class MochiVoiceEngine {
     } catch {
       // ignore storage errors
     }
+
+    // Stop active speech immediately if global Mute All is activated
+    soundFX.subscribe((audio) => {
+      if (audio.muted || audio.masterVolume <= 0.005) {
+        this.stop();
+      }
+    });
   }
 
   public onSpeakingChange(cb: (speaking: boolean) => void): () => void {
@@ -30,6 +38,19 @@ class MochiVoiceEngine {
     return () => {
       this.listeners.delete(cb);
     };
+  }
+
+  public onSettingsChange(cb: () => void): () => void {
+    this.stateListeners.add(cb);
+    return () => {
+      this.stateListeners.delete(cb);
+    };
+  }
+
+  private emitSettings(): void {
+    for (const cb of this.stateListeners) {
+      cb();
+    }
   }
 
   private emitSpeaking(val: boolean): void {
@@ -47,6 +68,11 @@ class MochiVoiceEngine {
     return this.volume;
   }
 
+  public getEffectiveVolume(): number {
+    if (this.muted || soundFX.isMuted()) return 0;
+    return Math.max(0, Math.min(1, this.volume * soundFX.getMasterVolume()));
+  }
+
   public isSpeaking(): boolean {
     return this.speaking;
   }
@@ -59,6 +85,7 @@ class MochiVoiceEngine {
     } catch {
       // ignore
     }
+    this.emitSettings();
   }
 
   public setVolume(v: number): void {
@@ -68,6 +95,7 @@ class MochiVoiceEngine {
     } catch {
       // ignore
     }
+    this.emitSettings();
   }
 
   public stop(): void {
@@ -82,33 +110,32 @@ class MochiVoiceEngine {
   }
 
   private playCartoonChirp(): void {
-    if (this.muted || typeof window === 'undefined') return;
+    const effective = this.getEffectiveVolume();
+    if (effective <= 0.005 || typeof window === 'undefined') return;
+    const out = soundFX.getSfxOutput();
+    if (!out) return;
     try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!this.audioCtx) this.audioCtx = new AudioCtx();
-      if (this.audioCtx.state === 'suspended') {
-        this.audioCtx.resume().catch(() => {});
-      }
-      const now = this.audioCtx.currentTime;
+      const { ctx, destination } = out;
+      const now = ctx.currentTime;
       const notes = [520, 680, 610, 790];
       notes.forEach((freq, idx) => {
-        if (!this.audioCtx) return;
-        const osc = this.audioCtx.createOscillator();
-        const gain = this.audioCtx.createGain();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(freq, now + idx * 0.06);
         osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + idx * 0.06 + 0.05);
         gain.gain.setValueAtTime(0.001, now + idx * 0.06);
         gain.gain.exponentialRampToValueAtTime(
-          Math.max(0.001, this.volume * 0.12),
+          Math.max(0.001, effective * 0.14),
           now + idx * 0.06 + 0.015
         );
         gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.06 + 0.055);
         osc.connect(gain);
-        gain.connect(this.audioCtx.destination);
+        gain.connect(destination);
+        osc.onended = () => {
+          osc.disconnect();
+          gain.disconnect();
+        };
         osc.start(now + idx * 0.06);
         osc.stop(now + idx * 0.06 + 0.06);
       });
@@ -136,7 +163,8 @@ class MochiVoiceEngine {
     this.lastSpokenText = text;
     this.lastLanguage = lang;
 
-    if (this.muted || !text.trim()) return;
+    const effective = this.getEffectiveVolume();
+    if (effective <= 0.005 || !text.trim()) return;
 
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -149,7 +177,7 @@ class MochiVoiceEngine {
         // Playful cartoon blob pitch & snappy tempo
         utter.pitch = 1.42;
         utter.rate = 1.12;
-        utter.volume = this.volume;
+        utter.volume = effective;
 
         utter.onstart = () => this.emitSpeaking(true);
         utter.onend = () => this.emitSpeaking(false);

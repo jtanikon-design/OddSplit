@@ -34,12 +34,57 @@ export const RevealView: React.FC<RevealViewProps> = ({
 
   useEffect(() => {
     if (!reveal) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+
+    soundFX.playReveal();
+
+    const hasJinx = reveal.answers.some((a) => a.isJinxed);
+    const hasRare = reveal.answers.some(
+      (a) => !a.isJinxed && (a.tier === 'mythic' || a.tier === 'epic')
+    );
     const hasCrown = reveal.answers.some((a) => a.isApexUnique);
-    if (hasCrown) {
-      soundFX.playCrown();
-    } else {
-      soundFX.playReveal();
+
+    const myTotal = reveal.playerRoundScores[room.myPlayerId]?.total ?? 0;
+    const maxRoundScore = Math.max(
+      0,
+      ...Object.values(reveal.playerRoundScores).map((s) => s?.total ?? 0)
+    );
+    const wonRound = myTotal > 0 && myTotal === maxRoundScore && room.players.length > 1;
+
+    if (hasJinx) {
+      timers.push(
+        setTimeout(() => {
+          soundFX.playMatchingAnswers();
+          soundFX.playJinxDetected();
+        }, 240)
+      );
     }
+
+    if (hasRare) {
+      timers.push(
+        setTimeout(() => {
+          soundFX.playRareAnswer();
+        }, hasJinx ? 520 : 260)
+      );
+    } else if (hasCrown) {
+      timers.push(
+        setTimeout(() => {
+          soundFX.playCrown();
+        }, hasJinx ? 520 : 260)
+      );
+    }
+
+    if (wonRound) {
+      timers.push(
+        setTimeout(() => {
+          soundFX.playRoundWin();
+        }, 760)
+      );
+    }
+
+    return () => {
+      for (const id of timers) clearTimeout(id);
+    };
   }, [reveal?.roundNumber]);
 
   if (!reveal) return null;
@@ -50,12 +95,12 @@ export const RevealView: React.FC<RevealViewProps> = ({
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 pb-12 space-y-6 animate-card-enter">
       {/* Header Banner */}
-      <section className="bg-gradient-to-r from-[#EDE9FE] via-white to-[#FEF3C7]/60 border border-violet-200 rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+      <section className="bg-gradient-to-r from-[#F2EAFF] via-white to-[#FFF3D6] border-2 border-[#E2D4FF] rounded-[28px] p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-[0_14px_36px_-18px_rgba(109,40,217,0.2)]">
         <div className="space-y-1">
-          <div className="text-xs font-bold text-violet-700 tabular-nums">
+          <div className="text-xs font-bold text-[#7C3AED] tabular-nums">
             {t.revealTitle} · {t.roundOf} {reveal.roundNumber} / {reveal.totalRounds}
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold font-display text-[#1E103C]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold font-display text-[#24114A]">
             {reveal.promptTitle[promptLang]}
           </h1>
         </div>
@@ -63,14 +108,18 @@ export const RevealView: React.FC<RevealViewProps> = ({
         {isHost ? (
           <button
             type="button"
-            onClick={onNextRound}
-            className="px-6 py-3.5 text-sm font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 rounded-2xl flex items-center gap-2 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-md shadow-violet-600/20"
+            onClick={() => {
+              soundFX.playClick();
+              onNextRound();
+            }}
+            onMouseEnter={() => soundFX.playHover()}
+            className="mochi-btn-primary px-6 py-3.5 text-sm font-bold rounded-2xl flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>{isLastRound ? t.finalResults : t.nextRound}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         ) : (
-          <div className="text-sm font-bold text-violet-900 bg-white/90 border border-violet-200 px-4 py-2.5 rounded-2xl">
+          <div className="text-sm font-bold text-[#4C2A85] bg-white/95 border-2 border-[#E2D4FF] px-4 py-2.5 rounded-2xl">
             {t.waitingHost}
           </div>
         )}
@@ -79,17 +128,17 @@ export const RevealView: React.FC<RevealViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Submitted Answers Breakdown */}
         <section className="lg:col-span-7 space-y-4 order-2 lg:order-1">
-          <div className="bg-white/95 border border-violet-200/80 rounded-3xl p-6 space-y-4 shadow-xs">
-            <h2 className="text-lg font-extrabold font-display text-[#1E103C]">
+          <div className="mochi-card rounded-[28px] p-6 space-y-4">
+            <h2 className="text-lg font-extrabold font-display text-[#24114A]">
               All Submitted Answers ({reveal.answers.length})
             </h2>
 
             {reveal.answers.length === 0 ? (
-              <p className="text-sm text-[#4C1D95]/70 py-4">
+              <p className="text-sm text-[#5B388B]/75 py-4">
                 No valid answers were submitted this round.
               </p>
             ) : (
-              <div className="divide-y divide-violet-100">
+              <div className="divide-y divide-[#EFE7FF]">
                 {reveal.answers.map((ans, idx) => {
                   const mine = ans.playerIds.includes(room.myPlayerId);
                   return (
@@ -98,17 +147,17 @@ export const RevealView: React.FC<RevealViewProps> = ({
                       style={{ animationDelay: `${Math.min(idx * 65, 500)}ms` }}
                       className={`animate-card-enter py-3.5 px-3.5 -mx-3.5 rounded-2xl flex items-start justify-between gap-4 ${
                         ans.isApexUnique
-                          ? 'bg-amber-50/90'
+                          ? 'bg-[#FFF9DB]'
                           : ans.isJinxed
-                            ? 'bg-rose-50/50'
+                            ? 'bg-[#FFF1F5]'
                             : mine
-                              ? 'bg-violet-50/70'
+                              ? 'bg-[#F5F0FF]'
                               : ''
                       }`}
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-base font-extrabold text-[#1E103C]">
+                          <span className="text-base font-extrabold text-[#24114A]">
                             {ans.displayWord}
                           </span>
                           <span
@@ -124,7 +173,7 @@ export const RevealView: React.FC<RevealViewProps> = ({
                           )}
                         </div>
 
-                        <div className="text-xs text-[#4C1D95]/80 flex flex-wrap items-center gap-1.5">
+                        <div className="text-xs text-[#4C2A85]/85 flex flex-wrap items-center gap-1.5">
                           {ans.isJinxed ? (
                             <span className="inline-flex items-center gap-1 font-extrabold text-rose-600">
                               <Split className="w-3.5 h-3.5" />
@@ -155,7 +204,7 @@ export const RevealView: React.FC<RevealViewProps> = ({
                         >
                           +{(ans.splitPoints + ans.apexBonus).toLocaleString()}
                         </div>
-                        <div className="text-xs font-mono text-[#4C1D95]/70 tabular-nums">
+                        <div className="text-xs font-mono text-[#5B388B]/75 tabular-nums">
                           {ans.isJinxed
                             ? `${ans.basePoints.toLocaleString()} ÷ ${ans.playerIds.length}`
                             : ans.isApexUnique
@@ -172,8 +221,8 @@ export const RevealView: React.FC<RevealViewProps> = ({
 
           {/* Missed Gems */}
           {reveal.missedGems.length > 0 && (
-            <div className="bg-white/95 border border-violet-200/80 rounded-3xl p-6 space-y-3 shadow-xs">
-              <h3 className="text-sm font-extrabold font-display text-[#1E103C] flex items-center gap-2">
+            <div className="mochi-card rounded-[28px] p-6 space-y-3">
+              <h3 className="text-sm font-extrabold font-display text-[#24114A] flex items-center gap-2">
                 <Gem className="w-4 h-4 text-amber-500" />
                 <span>{t.missedGemsTitle}</span>
               </h3>
@@ -181,10 +230,10 @@ export const RevealView: React.FC<RevealViewProps> = ({
                 {reveal.missedGems.map((gem) => (
                   <div
                     key={gem.word}
-                    className="p-3.5 bg-violet-50/70 border border-violet-200/70 rounded-2xl"
+                    className="p-3.5 bg-[#F7F3FF] border-2 border-[#E6DBFF] rounded-2xl"
                   >
-                    <div className="font-extrabold text-sm text-[#1E103C]">{gem.word}</div>
-                    <div className="text-xs text-violet-700 font-mono font-semibold tabular-nums mt-0.5">
+                    <div className="font-extrabold text-sm text-[#24114A]">{gem.word}</div>
+                    <div className="text-xs text-[#7C3AED] font-mono font-semibold tabular-nums mt-0.5">
                       {TIER_LABELS[language][gem.tier]} · {gem.basePoints.toLocaleString()}
                     </div>
                   </div>
@@ -200,11 +249,11 @@ export const RevealView: React.FC<RevealViewProps> = ({
             <MochiMascot placement="reveal" {...mochi} />
           </div>
 
-          <section className="bg-white/95 border border-violet-200/80 rounded-3xl p-6 space-y-4 shadow-xs">
-            <h2 className="text-lg font-extrabold font-display text-[#1E103C]">
+          <section className="mochi-card rounded-[28px] p-6 space-y-4">
+            <h2 className="text-lg font-extrabold font-display text-[#24114A]">
               {t.standingsTitle}
             </h2>
-            <div className="divide-y divide-violet-100">
+            <div className="divide-y divide-[#EFE7FF]">
               {sortedPlayers.map((p, idx) => {
                 const roundPts = reveal.playerRoundScores[p.id]?.total ?? 0;
                 return (
@@ -213,7 +262,7 @@ export const RevealView: React.FC<RevealViewProps> = ({
                     className="py-3 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-5 text-xs font-mono font-bold text-violet-500 tabular-nums">
+                      <span className="w-5 text-xs font-mono font-bold text-[#7C3AED] tabular-nums">
                         {idx + 1}.
                       </span>
                       <div
@@ -223,7 +272,7 @@ export const RevealView: React.FC<RevealViewProps> = ({
                         {p.nickname.slice(0, 2).toUpperCase()}
                       </div>
                       <div className="min-w-0">
-                        <div className="font-bold text-sm text-[#1E103C] truncate">
+                        <div className="font-bold text-sm text-[#24114A] truncate">
                           {p.nickname}
                           {p.id === room.myPlayerId ? ` (${t.youTag})` : ''}
                         </div>
@@ -233,7 +282,7 @@ export const RevealView: React.FC<RevealViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="font-mono font-bold text-base text-[#2E1065] tabular-nums shrink-0">
+                    <div className="font-mono font-bold text-base text-[#24114A] tabular-nums shrink-0">
                       {p.score.toLocaleString()}
                     </div>
                   </div>

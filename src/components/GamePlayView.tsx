@@ -55,10 +55,16 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
     lowTriggeredRef.current = false;
     roundEndedTriggeredRef.current = false;
     soundFX.playRoundStart();
+    const countdownCueTimer = setTimeout(() => {
+      soundFX.playCountdownBegin();
+    }, 240);
     const focusTimer = setTimeout(() => {
       inputRef.current?.focus();
     }, 60);
-    return () => clearTimeout(focusTimer);
+    return () => {
+      clearTimeout(countdownCueTimer);
+      clearTimeout(focusTimer);
+    };
   }, [room.currentRound, room.currentPrompt?.id]);
 
   useEffect(() => {
@@ -83,6 +89,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
         setRemainingMs(0);
         if (!roundEndedTriggeredRef.current) {
           roundEndedTriggeredRef.current = true;
+          soundFX.playTimerEnd();
           onRoundEndTrigger?.();
         }
       }
@@ -124,9 +131,9 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-12 space-y-6">
       {/* Compact Top HUD */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white/95 border border-violet-200/80 rounded-2xl px-5 py-3.5 shadow-xs">
+      <div className="mochi-card flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-3.5">
         <div className="flex items-center gap-3 text-sm">
-          <span className="font-display font-extrabold text-[#2E1065] tabular-nums">
+          <span className="font-display font-extrabold text-[#24114A] tabular-nums">
             {t.roundOf} {room.currentRound} / {room.totalRounds}
           </span>
           {packMeta && (
@@ -134,15 +141,15 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
               <span className="text-violet-300" aria-hidden="true">
                 ·
               </span>
-              <span className="text-[#4C1D95]/80 font-semibold">{packMeta.name[language]}</span>
+              <span className="text-[#4C2A85]/85 font-semibold">{packMeta.name[language]}</span>
             </>
           )}
         </div>
 
         <div className="flex items-center gap-4">
-          <div className="text-sm font-semibold text-[#4C1D95]/85 tabular-nums">
+          <div className="text-sm font-semibold text-[#4C2A85]/85 tabular-nums">
             {t.totalScore}:{' '}
-            <span className="font-mono font-bold text-[#2E1065]">
+            <span className="font-mono font-bold text-[#24114A]">
               {(me?.score ?? 0).toLocaleString()}
             </span>
           </div>
@@ -151,7 +158,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? t.soundMuted : t.soundOn}
-            className="p-2 text-[#2E1065] hover:bg-violet-100 bg-violet-50 rounded-xl transition-colors cursor-pointer"
+            className="p-2 text-[#24114A] hover:bg-[#EFE7FF] bg-[#F7F3FF] border border-[#E2D4FF] rounded-xl transition-colors cursor-pointer"
           >
             {muted ? <VolumeX className="w-4 h-4 text-rose-500" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -160,16 +167,16 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
 
       {/* Primary Focus: Question Card + Transparent 3D Mochi beside it (never blocking input or timer) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-        <section className="lg:col-span-9 animate-card-enter bg-white border-2 border-violet-200 rounded-3xl p-6 sm:p-10 space-y-6 shadow-[0_18px_45px_-16px_rgba(109,40,217,0.18)]">
+        <section className="mochi-card lg:col-span-9 animate-card-enter rounded-[32px] p-6 sm:p-10 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div className="space-y-2 max-w-2xl">
               <h1
-                className="text-3xl sm:text-5xl font-extrabold font-display tracking-tight text-[#1E103C] leading-tight"
+                className="text-3xl sm:text-5xl font-extrabold font-display tracking-tight text-[#24114A] leading-tight"
                 style={{ textWrap: 'balance' }}
               >
                 {room.currentPrompt?.title[promptLang]}
               </h1>
-              <p className="text-sm sm:text-base font-medium text-[#4C1D95]/75">
+              <p className="text-sm sm:text-base font-medium text-[#4C2A85]/80">
                 {room.currentPrompt?.subtitle[promptLang]}
               </p>
             </div>
@@ -177,8 +184,8 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
             <div
               className={`shrink-0 flex flex-col items-center sm:items-end justify-center px-5 py-3 rounded-2xl border-2 transition-colors ${
                 isUrgent
-                  ? 'bg-rose-50 border-rose-300 text-rose-600'
-                  : 'bg-violet-50 border-violet-200 text-[#2E1065]'
+                  ? 'bg-[#FFF1F5] border-rose-300 text-rose-600'
+                  : 'bg-[#F7F3FF] border-[#E2D4FF] text-[#24114A]'
               }`}
             >
               <div className="text-3xl sm:text-4xl font-mono font-bold tabular-nums leading-none">
@@ -189,12 +196,12 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
           </div>
 
           {/* Countdown Progress Bar */}
-          <div className="w-full h-3 bg-violet-100 rounded-full overflow-hidden">
+          <div className="w-full h-3.5 bg-[#EFE7FF] rounded-full overflow-hidden">
             <div
               className={`h-full transition-all duration-100 ease-linear rounded-full ${
                 isUrgent
-                  ? 'bg-gradient-to-r from-rose-500 to-rose-600'
-                  : 'bg-gradient-to-r from-violet-600 to-purple-500'
+                  ? 'bg-gradient-to-r from-rose-500 to-pink-500'
+                  : 'bg-gradient-to-r from-[#7C3AED] to-[#A855F7]'
               }`}
               style={{ width: `${progressPct}%` }}
             />
@@ -218,12 +225,12 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
-              className="flex-1 min-w-0 px-5 py-4 text-base sm:text-lg font-semibold bg-violet-50/50 border-2 border-violet-200 rounded-2xl text-[#1E103C] placeholder:text-violet-400 focus:outline-none focus:border-violet-600 focus:bg-white disabled:opacity-60"
+              className="flex-1 min-w-0 px-5 py-4 text-base sm:text-lg font-semibold bg-[#F7F3FF] border-2 border-[#E2D4FF] rounded-2xl text-[#24114A] placeholder:text-violet-400 focus:outline-none focus:border-violet-600 focus:bg-white disabled:opacity-60 transition-colors"
             />
             <button
               type="submit"
               disabled={!inputValue.trim() || remainingMs <= 0}
-              className="px-7 py-4 text-base font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 disabled:opacity-45 disabled:cursor-not-allowed rounded-2xl flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-md shadow-violet-600/20"
+              className="mochi-btn-primary px-7 py-4 text-base font-bold disabled:opacity-45 disabled:cursor-not-allowed rounded-2xl flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Send className="w-4 h-4" />
               <span>{t.submitBtn}</span>
@@ -267,25 +274,25 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
 
       {/* Bottom Split: Your Private Answers & Room Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-7 bg-white/95 border border-violet-200/80 rounded-3xl p-6 space-y-4 shadow-xs">
+        <section className="mochi-card lg:col-span-7 rounded-[28px] p-6 space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-extrabold font-display text-[#1E103C] flex items-center gap-2">
+            <h2 className="text-base font-extrabold font-display text-[#24114A] flex items-center gap-2">
               <Lock className="w-4 h-4 text-violet-600" />
               <span>{t.yourLockedAnswers}</span>
             </h2>
-            <span className="text-xs font-mono font-bold text-violet-700 tabular-nums">
+            <span className="text-xs font-mono font-bold text-[#7C3AED] tabular-nums">
               {room.mySubmissions.length}
             </span>
           </div>
 
           {room.mySubmissions.length === 0 ? (
-            <p className="text-sm text-[#4C1D95]/70 py-2">{t.noAnswersYet}</p>
+            <p className="text-sm text-[#5B388B]/75 py-2">{t.noAnswersYet}</p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {room.mySubmissions.map((sub) => (
                 <div
                   key={sub.canonical}
-                  className="animate-pop-in px-3.5 py-2 bg-violet-50 border border-violet-200 rounded-xl text-sm font-bold text-[#2E1065]"
+                  className="animate-pop-in px-3.5 py-2 bg-[#F7F3FF] border-2 border-[#E2D4FF] rounded-2xl text-sm font-bold text-[#24114A]"
                 >
                   {sub.displayWord}
                 </div>
@@ -294,11 +301,11 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
           )}
         </section>
 
-        <section className="lg:col-span-5 bg-white/95 border border-violet-200/80 rounded-3xl p-6 space-y-4 shadow-xs">
-          <h2 className="text-base font-extrabold font-display text-[#1E103C]">
+        <section className="mochi-card lg:col-span-5 rounded-[28px] p-6 space-y-4">
+          <h2 className="text-base font-extrabold font-display text-[#24114A]">
             {t.playersActivity}
           </h2>
-          <div className="divide-y divide-violet-100">
+          <div className="divide-y divide-[#EFE7FF]">
             {room.players.map((p) => (
               <div
                 key={p.id}
@@ -309,12 +316,12 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
                     className="w-3 h-3 rounded-full shrink-0"
                     style={{ backgroundColor: p.color }}
                   />
-                  <span className="font-semibold text-[#1E103C] truncate">
+                  <span className="font-semibold text-[#24114A] truncate">
                     {p.nickname}
                     {p.id === room.myPlayerId ? ` (${t.youTag})` : ''}
                   </span>
                 </div>
-                <span className="text-xs font-mono font-bold text-violet-700 tabular-nums shrink-0">
+                <span className="text-xs font-mono font-bold text-[#7C3AED] tabular-nums shrink-0">
                   {p.submittedCount} {t.answersCount}
                 </span>
               </div>

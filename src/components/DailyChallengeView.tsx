@@ -82,6 +82,12 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   const currentPrompt = info?.prompts[roundIndex] ?? null;
 
   useEffect(() => {
+    if (phase === 'PLAYING') soundFX.setMusicMode('gameplay');
+    else if (phase === 'RESULTS') soundFX.setMusicMode('podium');
+    else soundFX.setMusicMode('idle');
+  }, [phase]);
+
+  useEffect(() => {
     if (phase !== 'PLAYING' || !info) return;
 
     const durationMs = info.roundDurationSec * 1000;
@@ -90,7 +96,10 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
     lowTriggeredRef.current = false;
     setRemainingMs(durationMs);
     soundFX.playRoundStart();
-    setTimeout(() => inputRef.current?.focus(), 60);
+    const cueTimer = setTimeout(() => {
+      soundFX.playCountdownBegin();
+    }, 240);
+    const focusTimer = setTimeout(() => inputRef.current?.focus(), 60);
 
     const interval = setInterval(() => {
       const left = Math.max(0, endsAt - Date.now());
@@ -105,6 +114,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
       }
       if (left <= 0) {
         clearInterval(interval);
+        soundFX.playTimerEnd();
         if (roundIndex + 1 < info.prompts.length) {
           setRoundIndex((i) => i + 1);
           setInputVal('');
@@ -115,7 +125,11 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
       }
     }, 80);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(cueTimer);
+      clearTimeout(focusTimer);
+      clearInterval(interval);
+    };
   }, [phase, roundIndex, info]);
 
   const finishDailyRun = async () => {
@@ -143,7 +157,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
         setResults(data);
         setInfo((prev) => (prev ? { ...prev, leaderboard: data.leaderboard } : prev));
         setPhase('RESULTS');
-        soundFX.playCrown();
+        soundFX.playDailyComplete();
       }
     } finally {
       submittingRef.current = false;
@@ -156,6 +170,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   }, [roundWords]);
 
   const handleStart = () => {
+    soundFX.playClick();
     setRoundWords({});
     roundWordsRef.current = {};
     setRoundIndex(0);
@@ -206,7 +221,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   if (loading || !info) {
     return (
       <main className="max-w-4xl mx-auto px-4 py-12">
-        <div className="bg-white/95 border border-violet-200 rounded-3xl p-8 text-sm font-semibold text-[#4C1D95]">
+        <div className="mochi-card rounded-[28px] p-8 text-sm font-semibold text-[#4C2A85]">
           Loading Daily Challenge...
         </div>
       </main>
@@ -221,40 +236,40 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
 
     return (
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 pb-12 space-y-6">
-        <div className="bg-white/95 border border-violet-200 rounded-2xl px-5 py-3.5 flex items-center justify-between text-sm shadow-xs">
-          <span className="font-display font-extrabold text-[#2E1065] tabular-nums">
+        <div className="mochi-card rounded-2xl px-5 py-3.5 flex items-center justify-between text-sm">
+          <span className="font-display font-extrabold text-[#24114A] tabular-nums">
             {t.dailyTitle} · {t.roundOf} {roundIndex + 1} / {info.prompts.length}
           </span>
-          <span className="font-mono font-bold text-violet-700 tabular-nums">
+          <span className="font-mono font-bold text-[#7C3AED] tabular-nums">
             {info.dateKey}
           </span>
         </div>
 
-        <section className="animate-card-enter bg-white border-2 border-violet-200 rounded-3xl p-6 sm:p-10 space-y-6 shadow-sm">
+        <section className="mochi-card animate-card-enter rounded-[32px] p-6 sm:p-10 space-y-6">
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1.5">
-              <h1 className="text-3xl sm:text-4xl font-extrabold font-display text-[#1E103C]">
+              <h1 className="text-3xl sm:text-4xl font-extrabold font-display text-[#24114A]">
                 {currentPrompt.title[language]}
               </h1>
-              <p className="text-sm text-[#4C1D95]/75">{currentPrompt.subtitle[language]}</p>
+              <p className="text-sm text-[#4C2A85]/80">{currentPrompt.subtitle[language]}</p>
             </div>
             <div
               className={`px-4 py-2 rounded-2xl border-2 font-mono font-bold text-2xl tabular-nums shrink-0 ${
                 secs <= 5
-                  ? 'bg-rose-50 border-rose-300 text-rose-600'
-                  : 'bg-violet-50 border-violet-200 text-[#2E1065]'
+                  ? 'bg-[#FFF1F5] border-rose-300 text-rose-600'
+                  : 'bg-[#F7F3FF] border-[#E2D4FF] text-[#24114A]'
               }`}
             >
               {secs}s
             </div>
           </div>
 
-          <div className="w-full h-3 bg-violet-100 rounded-full overflow-hidden">
+          <div className="w-full h-3.5 bg-[#EFE7FF] rounded-full overflow-hidden">
             <div
               className={`h-full transition-all duration-100 ease-linear rounded-full ${
                 secs <= 5
-                  ? 'bg-gradient-to-r from-rose-500 to-rose-600'
-                  : 'bg-gradient-to-r from-violet-600 to-purple-500'
+                  ? 'bg-gradient-to-r from-rose-500 to-pink-500'
+                  : 'bg-gradient-to-r from-[#7C3AED] to-[#A855F7]'
               }`}
               style={{ width: `${pct}%` }}
             />
@@ -268,12 +283,12 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
               onChange={(e) => setInputVal(e.target.value)}
               placeholder={t.typeAnswerPlaceholder}
               autoComplete="off"
-              className="flex-1 min-w-0 px-5 py-4 text-base font-semibold bg-violet-50/50 border-2 border-violet-200 rounded-2xl text-[#1E103C] focus:outline-none focus:border-violet-600 focus:bg-white"
+              className="flex-1 min-w-0 px-5 py-4 text-base font-semibold bg-[#F7F3FF] border-2 border-[#E2D4FF] rounded-2xl text-[#24114A] focus:outline-none focus:border-violet-600 focus:bg-white transition-colors"
             />
             <button
               type="submit"
               disabled={!inputVal.trim()}
-              className="px-6 py-4 text-sm font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 disabled:opacity-45 rounded-2xl flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              className="mochi-btn-primary px-6 py-4 text-sm font-bold disabled:opacity-45 rounded-2xl flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Send className="w-4 h-4" />
               <span>{t.submitBtn}</span>
@@ -295,15 +310,15 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
             </div>
           )}
 
-          <div className="pt-2 border-t border-violet-100">
-            <div className="text-xs font-bold text-[#4C1D95]/75 mb-2 tabular-nums">
+          <div className="pt-2 border-t border-[#EFE7FF]">
+            <div className="text-xs font-bold text-[#4C2A85]/80 mb-2 tabular-nums">
               {t.yourLockedAnswers} ({words.length})
             </div>
             <div className="flex flex-wrap gap-2">
               {words.map((w) => (
                 <span
                   key={w}
-                  className="animate-pop-in px-3.5 py-1.5 bg-violet-50 border border-violet-200 rounded-xl text-sm font-bold text-[#2E1065]"
+                  className="animate-pop-in px-3.5 py-1.5 bg-[#F7F3FF] border-2 border-[#E2D4FF] rounded-2xl text-sm font-bold text-[#24114A]"
                 >
                   {w}
                 </span>
@@ -317,16 +332,16 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
 
   return (
     <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 pb-12 space-y-8 animate-card-enter">
-      <section className="bg-gradient-to-r from-[#EDE9FE] via-white to-[#D1FAE5]/50 border border-violet-200 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-sm">
+      <section className="bg-gradient-to-r from-[#F2EAFF] via-white to-[#ECFDF5] border-2 border-[#E2D4FF] rounded-[28px] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-[0_14px_36px_-18px_rgba(109,40,217,0.2)]">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-xs font-bold text-emerald-700">
             <Calendar className="w-4 h-4" />
             <span>{info.dateKey}</span>
           </div>
-          <h1 className="text-3xl font-extrabold font-display text-[#1E103C]">
+          <h1 className="text-3xl font-extrabold font-display text-[#24114A]">
             {t.dailyTitle}
           </h1>
-          <p className="text-sm text-[#3B2667]/80 max-w-xl">{t.dailySubtitle}</p>
+          <p className="text-sm text-[#4C2A85]/85 max-w-xl">{t.dailySubtitle}</p>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
@@ -334,7 +349,8 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
             <button
               type="button"
               onClick={handleStart}
-              className="px-6 py-3.5 text-sm font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 rounded-2xl flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-md shadow-violet-600/20"
+              onMouseEnter={() => soundFX.playHover()}
+              className="mochi-btn-primary px-6 py-3.5 text-sm font-bold rounded-2xl flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>{t.startDaily}</span>
@@ -342,8 +358,11 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
           ) : (
             <button
               type="button"
-              onClick={onBackHome}
-              className="px-5 py-3 text-sm font-bold text-[#2E1065] bg-white hover:bg-violet-50 border border-violet-200 rounded-2xl flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => {
+                soundFX.playClick();
+                onBackHome();
+              }}
+              className="mochi-btn-soft px-5 py-3 text-sm font-bold rounded-2xl flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{t.backHome}</span>
               <ArrowRight className="w-4 h-4" />
@@ -354,12 +373,12 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
 
       {phase === 'RESULTS' && results && (
         <section className="space-y-4">
-          <div className="bg-gradient-to-r from-[#FEF9C3] to-white border-2 border-amber-300 rounded-3xl p-6 flex items-center justify-between shadow-xs">
+          <div className="bg-gradient-to-r from-[#FEF9C3] via-white to-[#FFEAF2] border-2 border-amber-300 rounded-[28px] p-6 flex items-center justify-between shadow-xs">
             <div>
               <div className="text-xs font-bold text-amber-800">
                 {nickname || 'Player'} · {info.dateKey}
               </div>
-              <div className="text-2xl font-extrabold font-display text-[#1E103C]">
+              <div className="text-2xl font-extrabold font-display text-[#24114A]">
                 Daily Run Complete
               </div>
             </div>
@@ -374,30 +393,30 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
               return (
                 <div
                   key={rr.promptId}
-                  className="bg-white/95 border border-violet-200 rounded-3xl p-5 space-y-3 shadow-xs"
+                  className="mochi-card rounded-[28px] p-5 space-y-3"
                 >
                   <div>
-                    <div className="text-xs font-bold text-violet-700 tabular-nums">
+                    <div className="text-xs font-bold text-[#7C3AED] tabular-nums">
                       {t.roundScore} {idx + 1} · +{rr.roundTotal.toLocaleString()} pts
                     </div>
-                    <h3 className="text-base font-extrabold font-display text-[#1E103C]">
+                    <h3 className="text-base font-extrabold font-display text-[#24114A]">
                       {p?.title[language]}
                     </h3>
                   </div>
-                  <div className="divide-y divide-violet-100 text-xs">
+                  <div className="divide-y divide-[#EFE7FF] text-xs">
                     {rr.evaluated.length === 0 ? (
-                      <div className="py-2 text-[#4C1D95]/65">No answers scored</div>
+                      <div className="py-2 text-[#5B388B]/70">No answers scored</div>
                     ) : (
                       rr.evaluated.map((ev) => (
                         <div
                           key={ev.canonical}
                           className="py-1.5 flex items-center justify-between gap-2"
                         >
-                          <span className="font-bold text-[#1E103C] flex items-center gap-1">
+                          <span className="font-bold text-[#24114A] flex items-center gap-1">
                             {ev.canonical}
                             {ev.isApex && <Crown className="w-3 h-3 text-amber-500" />}
                           </span>
-                          <span className="font-mono font-semibold text-violet-700 tabular-nums">
+                          <span className="font-mono font-semibold text-[#7C3AED] tabular-nums">
                             {TIER_LABELS[language][ev.tier]} · +
                             {(ev.points + ev.apexBonus).toLocaleString()}
                           </span>
@@ -406,7 +425,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                     )}
                   </div>
                   {rr.missedGems.length > 0 && (
-                    <div className="pt-2 border-t border-violet-100 text-xs text-[#4C1D95]/75 flex items-start gap-1.5">
+                    <div className="pt-2 border-t border-[#EFE7FF] text-xs text-[#4C2A85]/80 flex items-start gap-1.5">
                       <Gem className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
                       <span>
                         Gems: {rr.missedGems.map((g) => g.word).join(', ')}
@@ -421,37 +440,37 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
       )}
 
       {/* Today's Daily Leaderboard */}
-      <section className="bg-white/95 border border-violet-200/80 rounded-3xl p-6 space-y-4 shadow-xs">
-        <h2 className="text-lg font-extrabold font-display text-[#1E103C] flex items-center gap-2">
+      <section className="mochi-card rounded-[28px] p-6 space-y-4">
+        <h2 className="text-lg font-extrabold font-display text-[#24114A] flex items-center gap-2">
           <Trophy className="w-5 h-5 text-amber-500" />
           <span>{t.dailyLeaderboard}</span>
         </h2>
 
         {info.leaderboard.length === 0 ? (
-          <p className="text-sm text-[#4C1D95]/75">{t.dailyEmptyBoard}</p>
+          <p className="text-sm text-[#4C2A85]/80">{t.dailyEmptyBoard}</p>
         ) : (
-          <div className="divide-y divide-violet-100">
+          <div className="divide-y divide-[#EFE7FF]">
             {info.leaderboard.map((entry, idx) => (
               <div
                 key={`${entry.nickname}-${entry.completedAt}-${idx}`}
                 className="py-3 flex items-center justify-between gap-4 text-sm"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-6 font-mono font-bold text-violet-500 tabular-nums">
+                  <span className="w-6 font-mono font-bold text-[#7C3AED] tabular-nums">
                     {idx + 1}.
                   </span>
                   <div className="min-w-0">
-                    <div className="font-bold text-[#1E103C] truncate">
+                    <div className="font-bold text-[#24114A] truncate">
                       {entry.nickname}
                     </div>
                     {entry.bestWord && (
-                      <div className="text-xs text-[#4C1D95]/75 tabular-nums">
+                      <div className="text-xs text-[#5B388B]/75 tabular-nums">
                         Best: {entry.bestWord} ({entry.bestWordPoints.toLocaleString()} pts)
                       </div>
                     )}
                   </div>
                 </div>
-                <div className="font-mono font-extrabold text-[#2E1065] tabular-nums shrink-0">
+                <div className="font-mono font-extrabold text-[#24114A] tabular-nums shrink-0">
                   {entry.score.toLocaleString()}
                 </div>
               </div>

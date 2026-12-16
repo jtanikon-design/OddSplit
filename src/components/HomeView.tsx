@@ -14,6 +14,7 @@ import {
 import { ALL_PROMPTS, QUESTION_PACKS } from '../../shared/questions.ts';
 import type { Language, PublicRoomListing } from '../../shared/types.ts';
 import { LANGUAGE_LABELS, UI_TEXT } from '../lib/i18n.ts';
+import { soundFX } from '../lib/sound.ts';
 import { MochiMascot, type MochiCompanionProps } from './mochi/MochiMascot.tsx';
 
 interface HomeViewProps {
@@ -70,7 +71,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [joinCode, setJoinCode] = useState(initialRoomCode);
   const [publicRooms, setPublicRooms] = useState<PublicRoomListing[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
-  const [emblemFailed, setEmblemFailed] = useState(false);
   const [failedPacks, setFailedPacks] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -99,6 +99,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, []);
 
   const handleRandomizeName = () => {
+    soundFX.playClick();
     const adj = RANDOM_ADJECTIVES[Math.floor(Math.random() * RANDOM_ADJECTIVES.length)];
     const noun = RANDOM_NOUNS[Math.floor(Math.random() * RANDOM_NOUNS.length)];
     onNicknameChange(`${adj}${noun}`);
@@ -107,27 +108,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (joinCode.trim().length >= 3) {
+      soundFX.playClick();
       onJoinRoom(joinCode.trim().toUpperCase());
     }
   };
 
   return (
     <main className="relative max-w-6xl mx-auto px-4 sm:px-6 py-7 md:py-10 space-y-16">
-      {/* Subtle Decorative Floating Elements (non-blocking) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 overflow-hidden -z-10"
-      >
-        <div className="animate-float-slow absolute top-24 left-[6%] w-16 h-16 rounded-2xl bg-violet-200/45 rotate-12" />
-        <div className="animate-float-slow absolute top-48 right-[7%] w-12 h-12 rounded-full bg-rose-200/45" />
-        <div className="animate-float-slow absolute bottom-24 left-[12%] w-10 h-10 rounded-xl bg-amber-200/50 -rotate-12" />
-        <div className="animate-float-slow absolute bottom-32 right-[14%] w-14 h-14 rounded-2xl bg-emerald-200/40 rotate-6" />
-      </div>
-
       {errorMsg && (
         <div
           role="alert"
-          className="bg-rose-50 border border-rose-200 text-rose-900 px-4 py-3 rounded-2xl flex items-center justify-between gap-4 shadow-xs"
+          className="bg-[#FFF1F5] border-2 border-rose-200 text-rose-900 px-4 py-3 rounded-2xl flex items-center justify-between gap-4 shadow-xs"
         >
           <span className="text-sm font-semibold">{errorMsg}</span>
           <button
@@ -140,45 +131,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* Hero Section: Welcome Heading + Interactive Transparent 3D Mochi + Play Controls */}
+      {/* Hero Section: Welcome Heading + Interactive Transparent 3D Mochi + Plush Play Controls */}
       <section className="space-y-6 animate-card-enter">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
-          {/* Left: Brand, Language/Audio, Main Welcome Heading & Subhead */}
+          {/* Left: Clean Kicker, Language/Audio, Main Welcome Heading & Subhead */}
           <div className="lg:col-span-7 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                {!emblemFailed ? (
-                  <img
-                    src="/src/assets/images/oddsplit_emblem_1797396165270.jpg"
-                    alt="OddSplit emblem"
-                    referrerPolicy="no-referrer"
-                    onError={() => setEmblemFailed(true)}
-                    className="w-12 h-12 rounded-2xl object-cover border border-violet-200 shrink-0 shadow-xs"
-                  />
-                ) : (
-                  <div className="w-12 h-12 rounded-2xl bg-violet-600 text-white font-display font-extrabold text-xl flex items-center justify-center shrink-0">
-                    OS
-                  </div>
-                )}
-                <div>
-                  <div className="text-xs font-semibold text-violet-700">
-                    2–20 Players · Real-Time Word Rarity
-                  </div>
-                  <div className="text-lg font-extrabold font-display text-[#2E1065]">
-                    OddSplit Party
-                  </div>
-                </div>
+              <div className="text-xs sm:text-sm font-bold text-[#6D28D9]">
+                2–20 Players · Real-Time Word Rarity · Mochi Approved
               </div>
 
               {/* Language & Game Audio Controls */}
               <div className="flex items-center gap-2.5">
-                <div className="flex items-center gap-1.5 bg-white/85 border border-violet-200/80 rounded-xl px-2.5 py-1.5 shadow-2xs">
+                <div className="flex items-center gap-1.5 bg-white/90 border-2 border-[#E6DBFF] rounded-2xl px-3 py-1.5 shadow-2xs">
                   <Globe className="w-4 h-4 text-violet-600 shrink-0" aria-hidden="true" />
                   <select
                     aria-label="Language"
                     value={language}
-                    onChange={(e) => onLanguageChange(e.target.value as Language)}
-                    className="bg-transparent text-xs font-bold text-[#2E1065] focus:outline-none cursor-pointer"
+                    onChange={(e) => {
+                      soundFX.playReadyChange(true);
+                      onLanguageChange(e.target.value as Language);
+                    }}
+                    className="bg-transparent text-xs font-bold text-[#24114A] focus:outline-none cursor-pointer"
                   >
                     {(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => (
                       <option key={code} value={code}>
@@ -188,12 +162,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </select>
                 </div>
 
-                <div className="flex items-center gap-2 bg-white/85 border border-violet-200/80 rounded-xl px-2.5 py-1.5 shadow-2xs">
+                <div className="flex items-center gap-2 bg-white/90 border-2 border-[#E6DBFF] rounded-2xl px-3 py-1.5 shadow-2xs">
                   <button
                     type="button"
                     onClick={onToggleMute}
                     aria-label={muted ? t.soundMuted : t.soundOn}
-                    className="text-[#2E1065] hover:text-violet-700 flex items-center gap-1.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                    className="text-[#24114A] hover:text-violet-700 flex items-center gap-1.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {muted ? (
                       <VolumeX className="w-4 h-4 text-rose-500" />
@@ -219,12 +193,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             <div className="space-y-3">
               <h1
-                className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-[#1E103C] font-display leading-[1.06]"
+                className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-[#24114A] font-display leading-[1.06]"
                 style={{ textWrap: 'balance' }}
               >
                 {t.heroHeadline}
               </h1>
-              <p className="text-base sm:text-lg text-[#3B2667]/85 leading-relaxed max-w-xl">
+              <p className="text-base sm:text-lg text-[#4C2A85]/85 leading-relaxed max-w-xl">
                 {t.heroSubhead}
               </p>
             </div>
@@ -236,14 +210,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
 
-        {/* Play Controls Card */}
-        <div className="bg-white/90 backdrop-blur-sm border border-violet-200/80 rounded-3xl p-5 sm:p-6 shadow-[0_14px_40px_-14px_rgba(109,40,217,0.16)] space-y-4">
+        {/* Plush Play Controls Board */}
+        <div className="mochi-card rounded-[28px] p-5 sm:p-6 space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-end">
             {/* Nickname */}
             <div className="lg:col-span-4">
               <label
                 htmlFor="nickname-input"
-                className="block text-xs font-bold text-[#4C1D95] mb-1.5"
+                className="block text-xs font-bold text-[#4C2A85] mb-1.5"
               >
                 {t.nicknameLabel}
               </label>
@@ -255,14 +229,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   value={nickname}
                   onChange={(e) => onNicknameChange(e.target.value)}
                   placeholder={t.nicknamePlaceholder}
-                  className="flex-1 min-w-0 px-4 py-3 text-sm font-semibold bg-violet-50/60 border border-violet-200 rounded-2xl text-[#1E103C] placeholder:text-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-600 focus:bg-white"
+                  className="flex-1 min-w-0 px-4 py-3 text-sm font-semibold bg-[#F7F3FF] border-2 border-[#E2D4FF] rounded-2xl text-[#24114A] placeholder:text-violet-400 focus:outline-none focus:border-violet-600 focus:bg-white transition-colors"
                 />
                 <button
                   type="button"
                   onClick={handleRandomizeName}
-                  className="px-3.5 py-3 text-sm font-semibold text-[#2E1065] bg-violet-100/80 hover:bg-violet-200/80 rounded-2xl flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="mochi-btn-soft px-3.5 py-3 text-sm font-bold rounded-2xl flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Dices className="w-4 h-4 text-violet-700" />
+                  <Dices className="w-4 h-4 text-violet-600" />
                   <span className="hidden sm:inline">{t.randomName}</span>
                 </button>
               </div>
@@ -272,12 +246,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="lg:col-span-3">
               <button
                 type="button"
-                onClick={() => onCreateRoom()}
-                onMouseEnter={() => onPlayHover(true)}
+                onClick={() => {
+                  soundFX.playClick();
+                  onCreateRoom();
+                }}
+                onMouseEnter={() => {
+                  soundFX.playHover();
+                  onPlayHover(true);
+                }}
                 onMouseLeave={() => onPlayHover(false)}
                 onFocus={() => onPlayHover(true)}
                 onBlur={() => onPlayHover(false)}
-                className="w-full px-5 py-3.5 text-sm font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 active:scale-[0.99] rounded-2xl flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-md shadow-violet-600/20"
+                className="mochi-btn-primary w-full px-5 py-3.5 text-sm font-bold rounded-2xl flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>{t.createRoom}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -293,12 +273,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                 placeholder={t.roomCodePlaceholder}
                 aria-label={t.joinRoom}
-                className="w-28 sm:flex-1 min-w-0 px-3 py-3 text-sm font-mono font-bold tracking-widest uppercase bg-violet-50/60 border border-violet-200 rounded-2xl text-[#1E103C] placeholder:text-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-600 focus:bg-white text-center"
+                className="w-28 sm:flex-1 min-w-0 px-3 py-3 text-sm font-mono font-bold tracking-widest uppercase bg-[#F7F3FF] border-2 border-[#E2D4FF] rounded-2xl text-[#24114A] placeholder:text-violet-400 focus:outline-none focus:border-violet-600 focus:bg-white text-center transition-colors"
               />
               <button
                 type="submit"
                 disabled={joinCode.trim().length < 3}
-                className="px-5 py-3 text-sm font-bold text-[#2E1065] bg-rose-100 hover:bg-rose-200/80 disabled:opacity-45 disabled:cursor-not-allowed rounded-2xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                onMouseEnter={() => soundFX.playHover()}
+                className="mochi-btn-blush px-5 py-3 text-sm font-bold disabled:opacity-45 disabled:cursor-not-allowed rounded-2xl whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t.joinRoom}
               </button>
@@ -308,17 +289,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <button
               type="button"
-              onClick={onQuickPlay}
-              className="px-4 py-2.5 text-sm font-bold text-[#2E1065] bg-amber-50 border border-amber-200 hover:bg-amber-100/80 rounded-2xl flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => {
+                soundFX.playClick();
+                onQuickPlay();
+              }}
+              onMouseEnter={() => soundFX.playHover()}
+              className="px-4 py-2.5 text-sm font-bold text-[#78350F] bg-[#FFFBEB] border-2 border-[#FDE68A] hover:bg-[#FEF3C7] rounded-2xl flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Zap className="w-4 h-4 text-amber-600" />
+              <Zap className="w-4 h-4 text-amber-500" />
               <span>{t.quickPlay}</span>
             </button>
 
             <button
               type="button"
-              onClick={onOpenDaily}
-              className="px-4 py-2.5 text-sm font-bold text-[#2E1065] bg-emerald-50 border border-emerald-200 hover:bg-emerald-100/80 rounded-2xl flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => {
+                soundFX.playClick();
+                onOpenDaily();
+              }}
+              onMouseEnter={() => soundFX.playHover()}
+              className="px-4 py-2.5 text-sm font-bold text-[#065F46] bg-[#ECFDF5] border-2 border-[#A7F3D0] hover:bg-[#D1FAE5] rounded-2xl flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Calendar className="w-4 h-4 text-emerald-600" />
               <span>{t.dailyChallenge}</span>
@@ -330,52 +319,58 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* How to Play + Playful Scoring Preview */}
       <section id="how-to-play" className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch scroll-mt-20">
         <div className="lg:col-span-7 space-y-5 flex flex-col justify-between">
-          <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#1E103C]">
+          <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#24114A]">
             {t.howToTitle}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
-            <div className="bg-white/90 border border-violet-200/80 rounded-2xl p-5 space-y-2 hover:-translate-y-0.5 transition-transform shadow-xs">
-              <div className="w-8 h-8 rounded-xl bg-violet-100 text-violet-700 font-mono font-bold text-xs flex items-center justify-center">
+            <div className="mochi-card rounded-3xl p-5 space-y-2.5 hover:-translate-y-0.5 transition-transform">
+              <div className="w-9 h-9 rounded-2xl bg-[#F3E8FF] border border-[#DDD6FE] text-[#6D28D9] font-mono font-extrabold text-xs flex items-center justify-center">
                 01
               </div>
-              <h3 className="text-base font-bold font-display text-[#1E103C]">{t.step1Title.replace(/^01\.\s*/, '')}</h3>
-              <p className="text-sm text-[#3B2667]/85 leading-relaxed">{t.step1Desc}</p>
+              <h3 className="text-base font-bold font-display text-[#24114A]">
+                {t.step1Title.replace(/^01\.\s*/, '')}
+              </h3>
+              <p className="text-sm text-[#4C2A85]/85 leading-relaxed">{t.step1Desc}</p>
             </div>
-            <div className="bg-white/90 border border-rose-200/80 rounded-2xl p-5 space-y-2 hover:-translate-y-0.5 transition-transform shadow-xs">
-              <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 font-mono font-bold text-xs flex items-center justify-center">
+            <div className="bg-white/95 border-2 border-[#FBCFE8] rounded-3xl p-5 space-y-2.5 hover:-translate-y-0.5 transition-transform shadow-[0_12px_32px_-16px_rgba(244,63,94,0.12)]">
+              <div className="w-9 h-9 rounded-2xl bg-[#FFE4EF] border border-[#FBCFE8] text-[#BE185D] font-mono font-extrabold text-xs flex items-center justify-center">
                 02
               </div>
-              <h3 className="text-base font-bold font-display text-[#1E103C]">{t.step2Title.replace(/^02\.\s*/, '')}</h3>
-              <p className="text-sm text-[#3B2667]/85 leading-relaxed">{t.step2Desc}</p>
+              <h3 className="text-base font-bold font-display text-[#24114A]">
+                {t.step2Title.replace(/^02\.\s*/, '')}
+              </h3>
+              <p className="text-sm text-[#4C2A85]/85 leading-relaxed">{t.step2Desc}</p>
             </div>
-            <div className="bg-white/90 border border-emerald-200/80 rounded-2xl p-5 space-y-2 hover:-translate-y-0.5 transition-transform shadow-xs">
-              <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 font-mono font-bold text-xs flex items-center justify-center">
+            <div className="bg-white/95 border-2 border-[#FDE68A] rounded-3xl p-5 space-y-2.5 hover:-translate-y-0.5 transition-transform shadow-[0_12px_32px_-16px_rgba(245,158,11,0.14)]">
+              <div className="w-9 h-9 rounded-2xl bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] font-mono font-extrabold text-xs flex items-center justify-center">
                 03
               </div>
-              <h3 className="text-base font-bold font-display text-[#1E103C]">{t.step3Title.replace(/^03\.\s*/, '')}</h3>
-              <p className="text-sm text-[#3B2667]/85 leading-relaxed">{t.step3Desc}</p>
+              <h3 className="text-base font-bold font-display text-[#24114A]">
+                {t.step3Title.replace(/^03\.\s*/, '')}
+              </h3>
+              <p className="text-sm text-[#4C2A85]/85 leading-relaxed">{t.step3Desc}</p>
             </div>
           </div>
         </div>
 
         {/* Live Gameplay & Rarity Scoring Preview */}
-        <div className="lg:col-span-5 bg-white/90 border border-violet-200/80 rounded-3xl p-6 flex flex-col justify-between gap-4 shadow-sm">
+        <div className="mochi-card lg:col-span-5 rounded-[28px] p-6 flex flex-col justify-between gap-4">
           <div className="space-y-1">
-            <div className="text-xs font-bold text-violet-700">{t.exampleHeader}</div>
-            <h3 className="text-xl font-extrabold font-display text-[#1E103C]">
+            <div className="text-xs font-bold text-[#7C3AED]">{t.exampleHeader}</div>
+            <h3 className="text-xl font-extrabold font-display text-[#24114A]">
               {t.examplePrompt}
             </h3>
           </div>
 
-          <div className="divide-y divide-violet-100 border-y border-violet-100">
+          <div className="divide-y divide-[#EFE7FF] border-y border-[#EFE7FF]">
             {EXAMPLE_ROWS.map((row) => (
               <div
                 key={row.word}
                 className="py-2.5 flex items-center justify-between gap-3 text-sm"
               >
                 <div className="min-w-0">
-                  <div className="font-bold text-[#1E103C]">{row.word}</div>
-                  <div className="text-xs text-[#4C1D95]/70">
+                  <div className="font-bold text-[#24114A]">{row.word}</div>
+                  <div className="text-xs text-[#5B388B]/75">
                     {row.tier} · {row.base} base
                   </div>
                 </div>
@@ -389,12 +384,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           ? 'text-amber-600'
                           : row.tone === 'unique'
                             ? 'text-emerald-600'
-                            : 'text-[#2E1065]'
+                            : 'text-[#24114A]'
                     }`}
                   >
                     +{row.earned}
                   </div>
-                  <div className="text-xs text-[#4C1D95]/70">{row.status}</div>
+                  <div className="text-xs text-[#5B388B]/75">{row.status}</div>
                 </div>
               </div>
             ))}
@@ -410,10 +405,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Available Question Packs */}
       <section id="question-packs" className="space-y-5 scroll-mt-20">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#1E103C]">
+          <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#24114A]">
             {t.packsTitle}
           </h2>
-          <p className="text-sm text-[#3B2667]/80 mt-1">{t.packsSubtitle}</p>
+          <p className="text-sm text-[#4C2A85]/80 mt-1">{t.packsSubtitle}</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -423,10 +418,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             return (
               <div
                 key={pack.id}
-                className="bg-white/95 border border-violet-200/80 rounded-3xl overflow-hidden flex flex-col justify-between hover:-translate-y-1 transition-transform shadow-xs"
+                className="mochi-card rounded-[28px] overflow-hidden flex flex-col justify-between hover:-translate-y-1 transition-transform"
               >
                 <div>
-                  <div className="aspect-[4/3] w-full bg-violet-100 overflow-hidden">
+                  <div className="aspect-[4/3] w-full bg-[#F3E8FF] overflow-hidden">
                     {!imgFailed ? (
                       <img
                         src={pack.imagePath}
@@ -447,13 +442,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     )}
                   </div>
                   <div className="p-5 space-y-2">
-                    <div className="text-xs font-bold text-violet-600 tabular-nums">
+                    <div className="text-xs font-bold text-[#7C3AED] tabular-nums">
                       {count} {t.promptsCount}
                     </div>
-                    <h3 className="text-lg font-extrabold font-display text-[#1E103C]">
+                    <h3 className="text-lg font-extrabold font-display text-[#24114A]">
                       {pack.name[language]}
                     </h3>
-                    <p className="text-sm text-[#3B2667]/80 leading-relaxed">
+                    <p className="text-sm text-[#4C2A85]/80 leading-relaxed">
                       {pack.description[language]}
                     </p>
                   </div>
@@ -462,10 +457,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <div className="px-5 pb-5">
                   <button
                     type="button"
-                    onClick={() => onCreateRoom([pack.id])}
-                    className="w-full px-4 py-2.5 text-sm font-bold text-[#2E1065] bg-violet-100/80 hover:bg-violet-600 hover:text-white rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center justify-center gap-1.5"
+                    onClick={() => {
+                      soundFX.playClick();
+                      onCreateRoom([pack.id]);
+                    }}
+                    onMouseEnter={() => soundFX.playHover()}
+                    className="mochi-btn-soft w-full px-4 py-2.5 text-sm font-bold rounded-2xl whitespace-nowrap shrink-0 cursor-pointer flex items-center justify-center gap-1.5"
                   >
-                    <Shuffle className="w-3.5 h-3.5" />
+                    <Shuffle className="w-3.5 h-3.5 text-violet-600" />
                     <span>{t.hostWithPack}</span>
                   </button>
                 </div>
@@ -478,22 +477,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Open Public Rooms */}
       <section id="open-rooms" className="space-y-4 scroll-mt-20">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#1E103C]">
+          <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#24114A]">
             {t.openRoomsTitle}
           </h2>
           <button
             type="button"
-            onClick={fetchPublicRooms}
+            onClick={() => {
+              soundFX.playClick();
+              fetchPublicRooms();
+            }}
             disabled={loadingRooms}
-            className="px-3.5 py-2 text-xs font-bold text-[#2E1065] bg-white border border-violet-200 hover:bg-violet-50 rounded-xl flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="mochi-btn-soft px-3.5 py-2 text-xs font-bold rounded-2xl flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingRooms ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-violet-600 ${loadingRooms ? 'animate-spin' : ''}`} />
             <span>{t.refreshRooms}</span>
           </button>
         </div>
 
         {publicRooms.length === 0 ? (
-          <div className="bg-white/90 border border-violet-200/80 rounded-2xl p-6 text-sm font-medium text-[#3B2667]/80">
+          <div className="mochi-card rounded-3xl p-6 text-sm font-medium text-[#4C2A85]/80">
             {t.openRoomsEmpty}
           </div>
         ) : (
@@ -501,16 +503,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {publicRooms.map((r) => (
               <div
                 key={r.code}
-                className="bg-white/95 border border-violet-200/80 rounded-2xl p-4 flex items-center justify-between gap-4 hover:-translate-y-0.5 transition-transform"
+                className="mochi-card rounded-3xl p-4 flex items-center justify-between gap-4 hover:-translate-y-0.5 transition-transform"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-[#2E1065]">{r.code}</span>
-                    <span className="text-xs text-[#4C1D95]/70 truncate">
+                    <span className="font-mono font-bold text-[#24114A]">{r.code}</span>
+                    <span className="text-xs text-[#5B388B]/75 truncate">
                       · {r.hostName}
                     </span>
                   </div>
-                  <div className="text-xs text-[#4C1D95]/75 mt-1 flex items-center gap-2 tabular-nums">
+                  <div className="text-xs text-[#5B388B]/80 mt-1 flex items-center gap-2 tabular-nums">
                     <Users className="w-3.5 h-3.5 text-violet-600" />
                     <span>
                       {r.playerCount}/{r.maxPlayers}
@@ -521,8 +523,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onJoinRoom(r.code)}
-                  className="px-4 py-2 text-xs font-bold text-white bg-violet-600 hover:bg-violet-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={() => {
+                    soundFX.playClick();
+                    onJoinRoom(r.code);
+                  }}
+                  onMouseEnter={() => soundFX.playHover()}
+                  className="mochi-btn-primary px-4 py-2 text-xs font-bold rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {t.joinBtn}
                 </button>
