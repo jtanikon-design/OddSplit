@@ -37,6 +37,32 @@ export interface UseRoomSocketResult {
 const TOKEN_KEY = 'oddsplit_player_token';
 const CLIENT_ID_KEY = 'oddsplit_client_id';
 const ACTIVE_ROOM_KEY = 'oddsplit_active_room';
+const RECENT_PROMPTS_KEY = 'oddsplit_recent_prompts';
+const MAX_RECENT_PROMPTS = 35;
+
+function readRecentPromptIds(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_PROMPTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id): id is string => typeof id === 'string');
+  } catch {
+    return [];
+  }
+}
+
+function recordRecentPromptId(promptId: string | undefined): void {
+  if (!promptId) return;
+  try {
+    const existing = readRecentPromptIds().filter((id) => id !== promptId);
+    existing.push(promptId);
+    const trimmed = existing.slice(-MAX_RECENT_PROMPTS);
+    localStorage.setItem(RECENT_PROMPTS_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function isValidClientId(value: string | null): value is string {
   return Boolean(value && /^[a-zA-Z0-9_-]{8,64}$/.test(value));
@@ -269,6 +295,9 @@ export function useRoomSocket(): UseRoomSocketResult {
         myPlayerId: myPlayerIdRef.current,
         mySubmissions: mySubmissionsRef.current,
       };
+      if (merged.phase === 'PLAYING' || merged.phase === 'REVEAL') {
+        recordRecentPromptId(merged.currentPrompt?.id ?? merged.reveal?.promptId);
+      }
       roomRef.current = merged;
       setRoom(merged);
       setErrorMsg(null);
@@ -852,6 +881,7 @@ export function useRoomSocket(): UseRoomSocketResult {
     void postJson<{ snapshot?: RoomStateSnapshot }>('/api/rooms/start', {
       code,
       playerToken: tokenRef.current,
+      recentPromptIds: readRecentPromptIds(),
     })
       .then(({ ok, data, sentAt, receivedAt }) => {
         if (ok && data?.snapshot) {

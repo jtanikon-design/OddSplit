@@ -95,20 +95,110 @@ export function toPublicPromptInfo(prompt: PromptDefinition): PublicPromptInfo {
   };
 }
 
-export function selectPromptsForRoom(packIds: string[], count: number): PromptDefinition[] {
+function shufflePrompts<T>(items: readonly T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function selectPromptsWithHistory(
+  packIds: string[],
+  count: number,
+  usedPromptIds: readonly string[] = [],
+  softExcludePromptIds: readonly string[] = []
+): { prompts: PromptDefinition[]; nextUsedPromptIds: string[] } {
+  const targetCount = Math.max(0, Math.floor(count));
   const validPackSet = new Set(
     packIds.length > 0 ? packIds : QUESTION_PACKS.map((p) => p.id)
   );
+
   let pool = ALL_PROMPTS.filter((p) => validPackSet.has(p.packId));
   if (pool.length === 0) {
     pool = [...ALL_PROMPTS];
   }
-  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+
+  const usedSet = new Set(usedPromptIds);
+  const softExcludeSet = new Set(softExcludePromptIds);
   const selected: PromptDefinition[] = [];
-  for (let i = 0; i < count; i++) {
-    selected.push(shuffled[i % shuffled.length]);
+  const selectedIds = new Set<string>();
+
+  const pushUnique = (candidates: PromptDefinition[]) => {
+    for (const prompt of candidates) {
+      if (selected.length >= targetCount) break;
+      if (selectedIds.has(prompt.id)) continue;
+      selected.push(prompt);
+      selectedIds.add(prompt.id);
+    }
+  };
+
+  // 1. Prompts in selected packs never played in this room (prefer also unseen recently by host)
+  const unusedInPool = pool.filter((p) => !usedSet.has(p.id));
+  const freshInPool = unusedInPool.filter((p) => !softExcludeSet.has(p.id));
+  const softExcludedUnusedInPool = unusedInPool.filter((p) => softExcludeSet.has(p.id));
+
+  pushUnique(shufflePrompts(freshInPool));
+  pushUnique(shufflePrompts(softExcludedUnusedInPool));
+
+  const exhaustedUnusedPool = selected.length < targetCount && pool.length > selected.length;
+
+  // 2. If the room played through every prompt in these packs, start a fresh cycle
+  // while still guaranteeing zero repeats inside the current match.
+  if (selected.length < targetCount) {
+    const remainingInPool = pool.filter((p) => !selectedIds.has(p.id));
+    const remainingNotSoft = remainingInPool.filter((p) => !softExcludeSet.has(p.id));
+    const remainingSoft = remainingInPool.filter((p) => softExcludeSet.has(p.id));
+    pushUnique(shufflePrompts(remainingNotSoft));
+    pushUnique(shufflePrompts(remainingSoft));
   }
-  return selected;
+
+  // 3. Fallback if requested rounds ever exceed the chosen pack pool size:
+  // pull unseen prompts from other packs before ever repeating within the same match.
+  if (selected.length < targetCount) {
+    const fallbackPool = ALL_PROMPTS.filter((p) => !selectedIds.has(p.id));
+    const fallbackUnused = fallbackPool.filter((p) => !usedSet.has(p.id));
+    const fallbackUsed = fallbackPool.filter((p) => usedSet.has(p.id));
+    pushUnique(shufflePrompts(fallbackUnused));
+    pushUnique(shufflePrompts(fallbackUsed));
+  }
+
+  // 4. Only if targetCount > ALL_PROMPTS.length, wrap without immediate consecutive repeat.
+  while (selected.length < targetCount && pool.length > 0) {
+    const reshuffled = shufflePrompts(pool);
+    for (const prompt of reshuffled) {
+      if (selected.length >= targetCount) break;
+      if (selected.length > 0 && selected[selected.length - 1].id === prompt.id && pool.length > 1) {
+        continue;
+      }
+      selected.push(prompt);
+    }
+  }
+
+  const poolIdSet = new Set(pool.map((p) => p.id));
+  const baseUsed = exhaustedUnusedPool
+    ? usedPromptIds.filter((id) => !poolIdSet.has(id))
+    : [...usedPromptIds];
+
+  const nextUsedSet = new Set(baseUsed);
+  for (const prompt of selected) {
+    nextUsedSet.add(prompt.id);
+  }
+
+  return {
+    prompts: selected,
+    nextUsedPromptIds: Array.from(nextUsedSet),
+  };
+}
+
+export function selectPromptsForRoom(
+  packIds: string[],
+  count: number,
+  usedPromptIds: readonly string[] = [],
+  softExcludePromptIds: readonly string[] = []
+): PromptDefinition[] {
+  return selectPromptsWithHistory(packIds, count, usedPromptIds, softExcludePromptIds).prompts;
 }
 
 export function getDailyDateKey(): string {
@@ -116,7 +206,7 @@ export function getDailyDateKey(): string {
 }
 
 export function getDailyPrompts(dateKey: string): PromptDefinition[] {
-  // Deterministic daily selection of 3 prompts across packs
+  // Deterministic daily selection of 3 distinct prompts across packs
   let hash = 2166136261;
   for (let i = 0; i < dateKey.length; i++) {
     hash ^= dateKey.charCodeAt(i);
@@ -124,12 +214,19 @@ export function getDailyPrompts(dateKey: string): PromptDefinition[] {
   }
   const indices: number[] = [];
   let cursor = Math.abs(hash);
-  while (indices.length < 3 && indices.length < ALL_PROMPTS.length) {
+  let guard = 0;
+  while (indices.length < 3 && indices.length < ALL_PROMPTS.length && guard < ALL_PROMPTS.length * 4) {
     const idx = cursor % ALL_PROMPTS.length;
     if (!indices.includes(idx)) {
       indices.push(idx);
     }
     cursor = Math.abs(Math.imul(cursor ^ 0x9e3779b9, 1664525) + 1013904223);
+    guard += 1;
+  }
+  for (let i = 0; indices.length < 3 && i < ALL_PROMPTS.length; i++) {
+    if (!indices.includes(i)) {
+      indices.push(i);
+    }
   }
   return indices.map((i) => ALL_PROMPTS[i]);
 }

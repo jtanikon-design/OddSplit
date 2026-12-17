@@ -75,6 +75,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       word?: string;
       roundNumber?: number;
       syncPresence?: boolean;
+      recentPromptIds?: string[];
     }>(req);
 
     switch (action) {
@@ -120,6 +121,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
         const snapshot = await startGame({
           code: body.code,
           playerToken: body.playerToken,
+          recentPromptIds: Array.isArray(body.recentPromptIds)
+            ? body.recentPromptIds
+            : undefined,
         });
         sendJson(res, 200, { snapshot });
         return;

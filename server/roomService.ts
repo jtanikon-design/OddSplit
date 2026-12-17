@@ -8,7 +8,7 @@ import {
 import {
   PROMPT_MAP,
   QUESTION_PACKS,
-  selectPromptsForRoom,
+  selectPromptsWithHistory,
   toPublicPromptInfo,
 } from '../shared/questions.ts';
 import type {
@@ -93,6 +93,7 @@ export interface PersistedRoom {
   settings: RoomSettings;
   players: PersistedPlayer[];
   promptIds: string[];
+  usedPromptIds?: string[];
   currentRound: number;
   roundId?: string | null;
   roundStartedAt?: number | null;
@@ -560,6 +561,7 @@ export async function createRoom(payload: {
       settings: defaultSettings(payload.settings),
       players: [hostPlayer],
       promptIds: [],
+      usedPromptIds: [],
       currentRound: 0,
       roundId: null,
       roundStartedAt: null,
@@ -818,6 +820,7 @@ function advanceToNextRoundInMemory(room: PersistedRoom): void {
 export async function startGame(payload: {
   code?: string;
   playerToken?: string;
+  recentPromptIds?: string[];
 }): Promise<RoomStateSnapshot> {
   const room = await loadRoomOrThrow(payload.code);
   const host = requireHostByToken(room, payload.playerToken);
@@ -826,12 +829,23 @@ export async function startGame(payload: {
     throw new RoomServiceError('INVALID_PHASE', 'Game has already started.', 409);
   }
 
-  const prompts = selectPromptsForRoom(room.settings.packIds, room.settings.rounds);
+  const sanitizedRecent = Array.isArray(payload.recentPromptIds)
+    ? payload.recentPromptIds.filter(
+        (id): id is string => typeof id === 'string' && PROMPT_MAP.has(id)
+      )
+    : [];
+  const { prompts, nextUsedPromptIds } = selectPromptsWithHistory(
+    room.settings.packIds,
+    room.settings.rounds,
+    room.usedPromptIds ?? [],
+    sanitizedRecent
+  );
   const previousPromptCount = room.promptIds.length;
   const keysToClear =
     previousPromptCount > 0 ? Math.max(room.settings.rounds, previousPromptCount) : 0;
 
   room.promptIds = prompts.map((p) => p.id);
+  room.usedPromptIds = nextUsedPromptIds;
   room.currentRound = 0;
   room.reveal = null;
 
